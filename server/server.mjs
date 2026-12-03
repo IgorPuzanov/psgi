@@ -38,6 +38,14 @@ export async function createChatServer(config = {}) {
   const dummyPassword=await passwordHash(randomBytes(32).toString('hex'));
   const allowedOrigins = new Set(config.allowedOrigins || (process.env.PSGI_ALLOWED_ORIGINS || 'https://igorpuzanov.github.io').split(',').map(s => s.trim()).filter(Boolean));
   const routeWorkspace=await workspaceRoutes(db,config.referenceRoot||process.env.PSGI_REFERENCE_DIR,config.scheduleRoot||process.env.PSGI_SCHEDULE_DIR);
+  // За обратным прокси (nginx, Docker, Tailscale Funnel) все запросы приходят с адреса прокси.
+  // При PSGI_TRUST_PROXY=1 адрес клиента берётся из последнего значения X-Forwarded-For, которое добавил прокси.
+  const trustProxy = config.trustProxy ?? process.env.PSGI_TRUST_PROXY === '1';
+  const clientAddress = req => {
+    const forwarded = trustProxy && req.headers['x-forwarded-for'];
+    const last = forwarded ? String(forwarded).split(',').map(s => s.trim()).filter(Boolean).pop() : '';
+    return last || req.socket.remoteAddress;
+  };
   const limits = new Map();
   function rateLimit(key, max, interval) {
     const now = Date.now(); let slot = limits.get(key);
@@ -69,11 +77,11 @@ export async function createChatServer(config = {}) {
     try {
       if (origin && !allowedOrigins.has(origin)) throw error(403, 'Этот адрес приложения не разрешён на сервере');
       if (req.method === 'OPTIONS') { res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization'); res.setHeader('Access-Control-Max-Age', '600'); res.writeHead(204); res.end(); return; }
-      rateLimit('ip:' + req.socket.remoteAddress, 300, 60000);
+      rateLimit('ip:' + clientAddress(req), 300, 60000);
       const url = new URL(req.url, 'http://localhost'), path=url.pathname;
       if (path === '/health' && req.method === 'GET') { respond(200, { status: 'ok', app: 'ПСГИ', version: 1 }); return; }
       if (path === '/login' && req.method === 'POST') {
-        rateLimit('login:' + req.socket.remoteAddress, 8, 60000);
+        rateLimit('login:' + clientAddress(req), 8, 60000);
         const body = await readJSON(req, 4096);
         if (!textField(body.login, 100) || !textField(body.password, 256)) throw error(400, 'Укажи логин и пароль');
         const user = db.prepare("SELECT u.*, COALESCE(a.status,'active') status FROM users u LEFT JOIN user_access a ON a.user_id=u.id WHERE login=?").get(body.login.trim());
@@ -119,6 +127,8 @@ export async function createChatServer(config = {}) {
           respond(200, {users:users.map(entry=>publicUser({...entry,admin:entry.id===adminId}))}); return;
         }
         if (req.method === 'POST') {
+          // ТЗ, раздел 2: управление пользователями и назначение прав — только главный администратор.
+          if (!user.admin) throw error(403, 'Учётные записи создаёт главный администратор.');
           const body = await readJSON(req, 4096);
           if (!textField(body.login, 100) || !textField(body.name, 200) || !textField(body.password, 256) || body.password.length < 12 || !['b', 'm', 'e'].includes(body.role)) throw error(400, 'Проверь имя, логин, роль и пароль (не менее 12 символов)');
           if (db.prepare('SELECT id FROM users WHERE login=?').get(body.login.trim())) throw error(409, 'Этот логин уже занят');

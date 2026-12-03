@@ -218,7 +218,42 @@ function header(title, back) {
   heading.hidden=false;heading.textContent=title;
   const b = $('#backBtn');
   b.hidden = !back;
-  b.onclick = () => { location.hash = back; };
+  b.onclick = () => navigateBack(back);
+}
+// «Назад» работает как в обычных приложениях (ТЗ, раздел 5): стрелка в шапке и системная кнопка
+// Android идут по одной истории браузера, каждое нажатие — на шаг назад, вплоть до главной.
+// Номер шага хранится в history.state, адреса шагов — в sessionStorage.
+// Формы редактирования при возврате пропускаются, чтобы не вернуться в уже закрытую форму.
+// Если раньше шагов нет (прямая ссылка, уведомление), используется прежний адрес возврата экрана.
+const NAV_KEY = 'psgiNavHistory', NAV_INDEX_KEY = 'psgiNavIndex';
+const isFormRoute = hash => /\/(new|edit|docnew|docedit|form|phoneimport|kustimport)(\/|$)/.test(hash);
+let navReplacing = false;
+function navList() { try { return JSON.parse(sessionStorage.getItem(NAV_KEY) || '[]'); } catch { return []; } }
+function navIndex() { const i = history.state?.psgiNav; return Number.isInteger(i) ? i : null; }
+function replaceHash(path) { navReplacing = true; location.replace('#' + String(path).replace(/^#/, '')); }
+function recordNavigation() {
+  const current = location.hash || '#/';
+  const list = navList();
+  const last = Number.parseInt(sessionStorage.getItem(NAV_INDEX_KEY), 10);
+  let i = navIndex();
+  if (i === null) {
+    // Новый шаг: переход по ссылке — следующий номер; замена адреса — тот же номер.
+    i = Number.isInteger(last) ? (navReplacing ? last : last + 1) : 0;
+    list.length = Math.min(list.length, i);
+    try { history.replaceState({ ...(history.state || {}), psgiNav: i }, '', location.href); } catch {}
+  }
+  navReplacing = false;
+  list[i] = current;
+  try { sessionStorage.setItem(NAV_KEY, JSON.stringify(list)); sessionStorage.setItem(NAV_INDEX_KEY, String(i)); } catch {}
+  // Системной кнопкой «Назад» попали в форму — шагаем дальше назад.
+  if (Number.isInteger(last) && i < last && i > 0 && isFormRoute(current)) history.back();
+}
+function navigateBack(fallback) {
+  const list = navList(), i = navIndex();
+  if (i !== null) {
+    for (let j = i - 1; j >= 0; j--) if (list[j] && !isFormRoute(list[j])) { history.go(j - i); return; }
+  }
+  replaceHash(fallback);
 }
 // Название испытания (номер пункта ПУЭ — отдельно, мелко)
 const typeName = type => WORK_TYPES[type]?.short || '—';
@@ -2146,7 +2181,8 @@ function routeCore() {
     if (p[1] === 'doc') return viewDoc(p[0], p[2]);
     if (p[1] === 'devices') return viewDevices(p[0]);
     if (p[1] === 'device') return viewDeviceEdit(p[0], p[2]);
-    if (p[1] === 'games') return viewGames(p[0], p[2]);
+    // Игры убраны из рабочего приложения (ТЗ, раздел 13); код extras.js сохранён, маршрут ведёт на главную.
+    if (p[1] === 'games') { replaceHash('/' + p[0]); return; }
     if (p[1] === 'quiz') return viewQuiz(p[0]);
     if (p[1] === 'rating') return viewRating(p[0]);
     if (p[1] === 'people') return viewPeople(p[0]);
@@ -2178,7 +2214,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.18';
+const PSGI_SW_VERSION = '25.19';
 
 async function startApp() {
   const splashVisible = $('#launchSplash')?.hidden === false;
@@ -2192,7 +2228,9 @@ async function startApp() {
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
   }
   renderNet();
+  window.addEventListener('hashchange', recordNavigation);
   window.addEventListener('hashchange', router);
+  recordNavigation();
   counts();
   router();
   syncPending();

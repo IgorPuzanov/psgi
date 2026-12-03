@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_RELEASE = 'psgi-2026-11-28-v25.18';
+const APP_RELEASE = 'psgi-2026-12-03-v25.19';
 const RELEASE_NOTES = [
   'Телефоны и инструкции по охране труда доступны с главной и из раздела «Информация».',
   'В заявке начальника можно выбрать инструкции, посмотреть общий черновик и распечатать его после сохранения.',
@@ -126,7 +126,7 @@ const byNewest = (a, b) => (b.updated || b.created || 0) - (a.updated || a.creat
 function roleTiles(role) {
   const items = [['guides', 'book', 'Типовые работы'], ['monthly', 'clipboard', 'Нормированное задание'], ['ideas', 'bolt', 'Рационализаторские предложения'], ['assets', 'meter', 'Оборудование'], ['kusty', 'rig', 'Карты месторождений Сургутнефть'], ['map', 'pin', 'Карта оборудования'], ['devices', 'meter', 'Приборы и поверка'], ['training', 'book', 'Обучение'], ['cars', 'pin', 'Машины'], ['backup', 'gear', 'Данные и копии'], ['releases', 'info', 'Что нового']];
   if (isManager(role)) items.unshift(['registers', 'permit', 'СИЗ и журналы']);
-  return `<div class="tiles">${items.map(([path, ic, title]) => tile(`#/${role}/${path}`, ic, title)).join('')}${tile('#/h/games','game','Игры')}</div>`;
+  return `<div class="tiles">${items.map(([path, ic, title]) => tile(`#/${role}/${path}`, ic, title)).join('')}</div>`;
 }
 function viewMore(role) {
   header('Разделы', `/${role}`);
@@ -339,10 +339,14 @@ function viewBackup(role) {
 
 function viewReleases(role) {
   header('Что нового в ПСГИ', `/${role}/more`);
-  app.innerHTML = `<div class="card"><p class="meta">28.11.2026</p><h2>ПСГИ · 25.18</h2><ul>
+  app.innerHTML = `<div class="card"><p class="meta">03.12.2026</p><h2>ПСГИ · 25.19</h2><ul>
+    <li>Кнопка «Назад» возвращает на экран, с которого вы пришли, а не по фиксированному порядку.</li>
+    <li>Игры убраны из рабочего приложения.</li>
+    <li>Учётные записи на сервере создаёт только главный администратор.</li></ul>
+    <p class="meta">28.11.2026 · 25.18</p><ul>
     <li>В ежедневнике выбор даты, компактная галочка и значки редактирования и удаления.</li>
     <li>Графики с редактированием плана и факта прямо в таблице.</li>
-    <li>Геолокация в разделе карт и первая миссия «Учебный выезд».</li></ul>
+    <li>Геолокация в разделе карт.</li></ul>
     <details><summary>Ранние обновления</summary><ul>${RELEASE_NOTES.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details></div>`;
   lsSet('psgiSeenRelease', APP_RELEASE);
 }
