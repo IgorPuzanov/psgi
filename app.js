@@ -218,7 +218,31 @@ function header(title, back) {
   heading.hidden=false;heading.textContent=title;
   const b = $('#backBtn');
   b.hidden = !back;
-  b.onclick = () => { location.hash = back; };
+  b.onclick = () => navigateBack(back);
+}
+// «Назад» возвращает на фактически предыдущий экран (ТЗ, раздел 5).
+// Формы редактирования пропускаются, чтобы после сохранения не вернуться в уже закрытую форму.
+// Если истории нет (прямая ссылка, уведомление), используется прежний адрес возврата экрана.
+const NAV_KEY = 'psgiNavStack';
+const isFormRoute = hash => /\/(new|edit|docnew|docedit|form|phoneimport|kustimport)(\/|$)/.test(hash);
+function navStack() { try { return JSON.parse(sessionStorage.getItem(NAV_KEY) || '[]'); } catch { return []; } }
+function saveNavStack(stack) { try { sessionStorage.setItem(NAV_KEY, JSON.stringify(stack.slice(-50))); } catch {} }
+function recordNavigation() {
+  const current = location.hash || '#/';
+  const stack = navStack();
+  if (stack[stack.length - 1] === current) return;
+  const at = stack.lastIndexOf(current);
+  if (at >= 0 && at === stack.length - 2) stack.pop(); // вернулись системной кнопкой «Назад»
+  else stack.push(current);
+  saveNavStack(stack);
+}
+function navigateBack(fallback) {
+  const stack = navStack();
+  stack.pop();
+  while (stack.length && isFormRoute(stack[stack.length - 1])) stack.pop();
+  const previous = stack[stack.length - 1];
+  saveNavStack(stack);
+  location.hash = previous ? previous.replace(/^#/, '') : fallback;
 }
 // Название испытания (номер пункта ПУЭ — отдельно, мелко)
 const typeName = type => WORK_TYPES[type]?.short || '—';
@@ -2146,7 +2170,8 @@ function routeCore() {
     if (p[1] === 'doc') return viewDoc(p[0], p[2]);
     if (p[1] === 'devices') return viewDevices(p[0]);
     if (p[1] === 'device') return viewDeviceEdit(p[0], p[2]);
-    if (p[1] === 'games') return viewGames(p[0], p[2]);
+    // Игры убраны из рабочего приложения (ТЗ, раздел 13); код extras.js сохранён, маршрут ведёт на главную.
+    if (p[1] === 'games') { location.replace('#/' + p[0]); return; }
     if (p[1] === 'quiz') return viewQuiz(p[0]);
     if (p[1] === 'rating') return viewRating(p[0]);
     if (p[1] === 'people') return viewPeople(p[0]);
@@ -2178,7 +2203,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.18';
+const PSGI_SW_VERSION = '25.19';
 
 async function startApp() {
   const splashVisible = $('#launchSplash')?.hidden === false;
@@ -2192,7 +2217,9 @@ async function startApp() {
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
   }
   renderNet();
+  window.addEventListener('hashchange', recordNavigation);
   window.addEventListener('hashchange', router);
+  recordNavigation();
   counts();
   router();
   syncPending();
