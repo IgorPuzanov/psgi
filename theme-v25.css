@@ -24,6 +24,10 @@ a:not(.btn) { color: var(--brand); }
 .top::after { height: 2px; bottom: -2px; background: var(--accent); }
 .top .icon-btn, .top a:not(.btn) { color: #fff; }
 .icon-btn { color: var(--brand); }
+/* Кнопка «Назад» в шапке: контрастная, заметная на тёмно-синем фоне (ТЗ, раздел 5). */
+.top #backBtn { background: var(--accent); color: var(--accent-ink); width: 44px; height: 44px; min-width: 44px; padding: 0; display: inline-grid; place-items: center; border-radius: 12px; box-shadow: 0 2px 0 #9d6128; }
+.top #backBtn[hidden] { display: none; }
+.top #backBtn:active { transform: translateY(1px); box-shadow: none; }
 .bottom-nav a.active { color: var(--accent); }
 .bottom-nav a.active .ic { background: #4a361e; }
 .card, .tile, .role-card { background: var(--card); border: 1px solid var(--line); }
