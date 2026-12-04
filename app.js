@@ -2214,7 +2214,9 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.19';
+const PSGI_SW_VERSION = '25.20';
+// Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
+document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
 async function startApp() {
   const splashVisible = $('#launchSplash')?.hidden === false;
