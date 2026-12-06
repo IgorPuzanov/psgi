@@ -36,6 +36,26 @@ a:not(.btn) { color: var(--brand); }
 .swipe-menu::after { content: ''; position: absolute; inset: -6px; }
 .net { position: relative; }
 .net::after { content: ''; position: absolute; inset: -9px -2px; }
+/* Вход по табельному номеру (staff-login.js). */
+body.login-locked { overflow: hidden; }
+body.login-locked .top, body.login-locked .bottom-nav { visibility: hidden; }
+.login-gate { position: fixed; inset: 0; z-index: 1000; background: var(--bg); overflow-y: auto; display: grid; place-items: start center; padding: 24px 16px; }
+.login-box { width: min(100%, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px; box-shadow: var(--shadow); }
+.login-box img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
+.login-box h2 { margin: 4px 0 12px; color: var(--brand); }
+.login-box label { display: block; margin-bottom: 12px; font-weight: 700; color: var(--ink); }
+.login-box label[hidden] { display: none; }
+.login-box input:not([type=file]) { display: block; width: 100%; margin-top: 6px; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 18px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+.login-box .btn { margin-top: 4px; }
+.login-box .login-file { display: flex; align-items: center; justify-content: center; margin-top: 16px; font-weight: 700; }
+.login-hint { color: var(--muted); font-size: 14px; min-height: 1em; }
+.login-hint.small { font-size: 12px; margin-top: 12px; }
+.login-error { color: var(--bad); font-weight: 700; min-height: 1em; }
+.staff-hello { margin-bottom: 12px; }
+.staff-hello .meta { color: #fff; opacity: .85; margin: 4px 0 0; }
+.staff-acc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.staff-acc-row .btn { width: auto; }
+.staff-account #staffLogout { width: auto; }
 .bottom-nav a.active { color: var(--accent); }
 .bottom-nav a.active .ic { background: #4a361e; }
 .card, .tile, .role-card { background: var(--card); border: 1px solid var(--line); }
