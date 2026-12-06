@@ -30,6 +30,12 @@ a:not(.btn) { color: var(--brand); }
 /* Версия приложения мелким шрифтом внизу экрана. */
 #app[data-version]::after { content: 'ПСГИ · версия ' attr(data-version); display: block; clear: both; margin: 18px 0 6px; text-align: center; font-size: 11px; color: var(--muted); opacity: .8; }
 .top #backBtn:active { transform: translateY(1px); box-shadow: none; }
+/* Кнопки, в которые можно попасть пальцем (в том числе в перчатках): область нажатия не меньше 44 px. */
+.btn.small { min-height: 44px; }
+.swipe-menu { width: 40px; height: 32px; }
+.swipe-menu::after { content: ''; position: absolute; inset: -6px; }
+.net { position: relative; }
+.net::after { content: ''; position: absolute; inset: -9px -2px; }
 .bottom-nav a.active { color: var(--accent); }
 .bottom-nav a.active .ic { background: #4a361e; }
 .card, .tile, .role-card { background: var(--card); border: 1px solid var(--line); }

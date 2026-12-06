@@ -217,7 +217,9 @@ function header(title, back) {
   if(brand)brand.hidden=true;
   heading.hidden=false;heading.textContent=title;
   const b = $('#backBtn');
-  b.hidden = !back;
+  // Разделы нижнего меню (Главная, Заявки, Чат, Разделы) — верхний уровень, стрелка «Назад» на них не нужна.
+  const topLevel = /^#?\/?(\w+)?(\/(chat|more))?$/.test(location.hash || '#/');
+  b.hidden = !back || topLevel;
   b.onclick = () => navigateBack(back);
 }
 // «Назад» работает как в обычных приложениях (ТЗ, раздел 5): стрелка в шапке и системная кнопка
@@ -2214,7 +2216,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.21';
+const PSGI_SW_VERSION = '25.22';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
