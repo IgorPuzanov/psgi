@@ -241,3 +241,9 @@ main { scroll-padding-bottom: 100px; }
   body.print-safety-brief > :not(.safety-print-sheet) { display: none !important; }
   body.print-safety-brief > .safety-print-sheet { display: block; }
 }
+
+/* Тестовый переключатель ролей (только локальная тестовая копия, staff-login.js). */
+.test-role-switch{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 8px;background:#fff3c4;border-bottom:1px solid #e0c060;font-size:14px}
+.test-role-switch div{display:flex;gap:4px}
+.test-role-switch button{min-height:36px;padding:0 14px;border:1px solid #b89a30;border-radius:18px;background:#fff;font:inherit}
+.test-role-switch button[aria-pressed="true"]{background:#1f3b5c;color:#fff;border-color:#1f3b5c}
