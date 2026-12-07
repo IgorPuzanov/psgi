@@ -16,6 +16,16 @@
   const current = () => { const tab = lsGet(SESSION_KEY); return tab ? person(tab) : null; };
   window.psgiCurrentUser = current;
 
+  // Тестовый режим: только в локальной копии на порту 8091 (отдельное хранилище браузера).
+  // Обязательный вход выключен, вместо него переключатель «Монтёр / Начальник» с вымышленными
+  // сотрудниками. Механизм входа ниже не тронут: в тестовой копии его можно включить
+  // через localStorage.psgiForceLogin = '1'. На опубликованном сайте режим не срабатывает.
+  const TEST_MODE = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '8091' && lsGet('psgiForceLogin') !== '1';
+  const TEST_STAFF = [
+    { tab: '9001', family: 'Тестов', name: 'Монтёр', patronymic: 'Вымышленович', position: 'Электромонтёр' },
+    { tab: '9002', family: 'Пробный', name: 'Начальник', patronymic: 'Условнович', position: 'Начальник ПСГИ' }
+  ];
+
   const toHex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
   async function hashPassword(password, saltHex) {
     if (!crypto?.subtle) throw new Error('Вход работает только по защищённому адресу (https). Откройте приложение по основной ссылке.');
@@ -137,7 +147,7 @@
     // Электромонтёр не переключается на столы мастера и начальника, мастер — на стол начальника.
     const desk = app.querySelector('.desk-select');
     if (desk && role !== 'b') desk.hidden = true;
-    if (role === 'e' && (route.length <= 1 || route[1] === '')) { location.replace('#/e'); return; }
+    if (role === 'e' && (route.length <= 1 || route[1] === '' || route[1] === 'm' || route[1] === 'b')) { location.replace('#/e'); return; }
     if (route[1] === 'e' && route.length === 2 && !app.querySelector('.staff-hello')) {
       const card = document.createElement('section'); card.className = 'home-hello staff-hello';
       card.innerHTML = `<div><h2>${esc(text)}</h2><p class="meta">${esc(p.position)} · таб. № ${esc(p.tab)}</p></div>`;
@@ -163,8 +173,23 @@
     }
   }
 
+  function testSwitch() {
+    write(STAFF_KEY, TEST_STAFF);
+    addStaff(TEST_STAFF.map(shortName));
+    TEST_STAFF.forEach(p => setStaffPos(shortName(p), p.position));
+    const bar = document.createElement('div');
+    bar.className = 'test-role-switch';
+    bar.innerHTML = `<span>Тест</span><div role="group" aria-label="Тестовая роль">${TEST_STAFF.map(p => `<button type="button" data-test-tab="${p.tab}">${p.position === 'Электромонтёр' ? 'Монтёр' : 'Начальник'}</button>`).join('')}</div>`;
+    document.body.prepend(bar);
+    const paint = () => bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(lsGet(SESSION_KEY) === b.dataset.testTab)));
+    bar.onclick = e => { const b = e.target.closest('[data-test-tab]'); if (!b) return; startSession(person(b.dataset.testTab)); paint(); };
+    if (!current() || !TEST_STAFF.some(p => p.tab === current().tab)) startSession(TEST_STAFF[0]);
+    paint();
+  }
+
   function init() {
-    if (!current()) showLogin('');
+    if (TEST_MODE) testSwitch();
+    else if (!current()) showLogin('');
     new MutationObserver(() => { if (current()) decorate(); }).observe(document.getElementById('app'), { childList: true });
     decorate();
   }
