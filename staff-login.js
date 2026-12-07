@@ -16,11 +16,13 @@
   const current = () => { const tab = lsGet(SESSION_KEY); return tab ? person(tab) : null; };
   window.psgiCurrentUser = current;
 
-  // Тестовый режим: только в локальной копии на порту 8091 (отдельное хранилище браузера).
-  // Обязательный вход выключен, вместо него переключатель «Монтёр / Начальник» с вымышленными
-  // сотрудниками. Механизм входа ниже не тронут: в тестовой копии его можно включить
-  // через localStorage.psgiForceLogin = '1'. На опубликованном сайте режим не срабатывает.
-  const TEST_MODE = ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '8091' && lsGet('psgiForceLogin') !== '1';
+  // Вход по табельному номеру пока выключен (25.24): вместо него переключатель «Монтёр / Начальник».
+  // Механизм входа ниже сохранён целиком; включается на телефоне через localStorage.psgiForceLogin = '1'
+  // (позже — сменой LOGIN_ENABLED). В локальной тестовой копии на порту 8091 переключатель
+  // подставляет вымышленных сотрудников, на сайте — только роль, без ФИО.
+  const LOGIN_ENABLED = lsGet('psgiForceLogin') === '1';
+  const TEST_MODE = !LOGIN_ENABLED && ['127.0.0.1', 'localhost'].includes(location.hostname) && location.port === '8091';
+  const ROLE_KEY = 'psgiSwitchRole';
   const TEST_STAFF = [
     { tab: '9001', family: 'Тестов', name: 'Монтёр', patronymic: 'Вымышленович', position: 'Электромонтёр' },
     { tab: '9002', family: 'Пробный', name: 'Начальник', patronymic: 'Условнович', position: 'Начальник ПСГИ' }
@@ -187,8 +189,34 @@
     paint();
   }
 
+  // Переключатель роли без входа (сайт, пока вход выключен).
+  function roleSwitch() {
+    try { localStorage.removeItem(SESSION_KEY); } catch {}
+    const bar = document.createElement('div');
+    bar.className = 'test-role-switch';
+    bar.innerHTML = `<span>Роль</span><div role="group" aria-label="Роль"><button type="button" data-switch-role="e">Монтёр</button><button type="button" data-switch-role="b">Начальник</button></div>`;
+    document.body.prepend(bar);
+    const role = () => lsGet(ROLE_KEY) === 'b' ? 'b' : 'e';
+    const paint = () => bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(role() === b.dataset.switchRole)));
+    const guard = () => {
+      const r = location.hash.split('/')[1] || '';
+      if (role() === 'e' && (r === '' || r === 'm' || r === 'b')) { location.replace('#/e'); return; }
+      const desk = document.querySelector('#app .desk-select'); if (desk && role() === 'e') desk.hidden = true;
+    };
+    bar.onclick = e => {
+      const b = e.target.closest('[data-switch-role]'); if (!b) return;
+      const r = b.dataset.switchRole;
+      lsSet(ROLE_KEY, r); lsSet('role', r); if (r === 'b') lsSet('workspaceDesk', 'b');
+      paint(); location.hash = r === 'e' ? '#/e' : '#/';
+    };
+    window.addEventListener('hashchange', guard);
+    new MutationObserver(guard).observe(document.getElementById('app'), { childList: true });
+    paint(); guard();
+  }
+
   function init() {
     if (TEST_MODE) testSwitch();
+    else if (!LOGIN_ENABLED) return roleSwitch();
     else if (!current()) showLogin('');
     new MutationObserver(() => { if (current()) decorate(); }).observe(document.getElementById('app'), { childList: true });
     decorate();
