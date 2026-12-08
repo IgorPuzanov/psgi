@@ -26,7 +26,7 @@ async function bindDailyNotes(panel){
   const people=getStaff().filter(n=>n!==self);
   // Задача с получателем видна только получателю («Всем» — всем, кроме постановщика). Личные — только автору.
   // Старые записи без автора видны только на столах начальника и мастера.
-  const visible=n=>n.to?(n.to===self||(n.to==='__all'&&n.from!==self)):(n.by!==undefined?n.by===self:canAssign);
+  const visible=n=>n.to?(samePerson(n.to,self)||(n.to==='__all'&&!samePerson(n.from,self))):(n.by!==undefined?(n.by===self||samePerson(n.by,self)):canAssign);
   const who=n=>n.from&&n.from!==self?`<small class="daily-who">от ${esc(n.from)}</small>`:'';
   panel.innerHTML=`<form id="dailyNoteForm">
       <div class="daily-heading"><h2>Ежедневник</h2>

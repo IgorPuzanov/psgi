@@ -1493,7 +1493,7 @@ async function viewEdit(role, id) {
   const testsBox = $('#tests'), crewBox = $('#crew');
   const drawWorkChoices = () => {
     // Выбранные работы видны нажатыми кнопками; отдельные списки сверху не сжимают область выбора (ПСГИ-005, ПСГИ-006).
-    if (staged) { testsBox.hidden = true; const c = items.filter(i => i.type).length; const h = $('#workPickCount'); if (h) h.textContent = c ? `Выбрано работ: ${c}` : 'Можно выбрать несколько работ.'; }
+    if (staged) { testsBox.hidden = true; const c = items.filter(i => i.type).length; const h = $('#workPickCount'); if (h) h.textContent = c ? `Выбрано работ: ${c} — ${items.filter(i => i.type).map(i => typeName(i.type)).join(', ')}. Нажмите ещё раз, чтобы снять.` : 'Можно выбрать несколько работ.'; }
     for (const button of editorForm.querySelectorAll('[data-work-pick]')) {
       const type = button.dataset.workPick;
       const checked = type === '__ktpn' ? $('#workComplex').value === 'ktpn' : items.some(item => item.type === type);
@@ -1575,7 +1575,12 @@ async function viewEdit(role, id) {
       $('#workComplex').onchange();
       return;
     }
-    if (items.some(item => item.type === type)) return;
+    const picked = items.findIndex(item => item.type === type);
+    if (picked >= 0) {
+      // Повторное нажатие снимает выбор.
+      if (hasData(items[picked]) && !confirm('В этом протоколе уже есть данные. Убрать эту работу вместе с ними?')) return;
+      items.splice(picked, 1); drawTests(); drawDevs(); return;
+    }
     const empty = items.find(item => !item.type);
     if (empty) empty.type = type;
     else items.push({ type, values: {}, photos: [] });
