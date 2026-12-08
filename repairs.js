@@ -1,10 +1,16 @@
 'use strict';
 
 // v18 keeps the existing IndexedDB and all historical measurement keys.
+// Один и тот же человек: фамилия + инициалы, без учёта точек, пробелов, ё и старого написания «Родопский».
+function personKey(name) {
+  const w = String(name || '').replace(/ё/gi, 'е').replace(/Родопский/g, 'Родопски').replace(/\./g, ' ').trim().split(/\s+/).filter(Boolean);
+  return w.length ? (w[0] + ' ' + w.slice(1).map(x => x[0]).join('')).toLowerCase() : '';
+}
+function samePerson(a, b) { const k = personKey(a); return !!k && k === personKey(b); }
 function isTaskAssignedTo(task, name) {
   if (!name) return false;
   const members = task.crew?.members || [];
-  return task.assignedElectrician === name || members.includes(name) || task.crew?.respHead === name || task.crew?.foreman === name || (!members.length && task.createdByRole === 'e' && task.createdBy === name);
+  return samePerson(task.assignedElectrician, name) || members.some(m => samePerson(m, name)) || samePerson(task.crew?.respHead, name) || samePerson(task.crew?.foreman, name) || (!members.length && task.createdByRole === 'e' && samePerson(task.createdBy, name));
 }
 function changeItemType(item, type) {
   if (item.type === type) return structuredClone(item);
@@ -23,7 +29,7 @@ function mergeUnchangedItems(items, original, latest) {
     }
   }
 }
-const canManageWorkerTask=(task,name)=>!!name&&(task.submittedBy===name||isTaskAssignedTo(task,name));
+const canManageWorkerTask=(task,name)=>!!name&&(samePerson(task.submittedBy,name)||isTaskAssignedTo(task,name));
 function workerReadingItems(docs,name) {
   if(!name)return [];
   const documents=docs.filter(d=>d.kind==='info'&&docForPerson(d,name)&&!ackedBy(d,name)).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.created-a.created).map(d=>({id:'doc:'+d.id,title:d.title,href:'#/e/doc/'+d.id,kind:'Документ',action:'Прочитать и нажать «Ознакомлен»',due:d.due||''}));

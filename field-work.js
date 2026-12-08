@@ -52,19 +52,19 @@ enhancePage=async function(role,parts) {
     const site=task.siteId&&kusty().find(s=>s.id===task.siteId),siteHas=site&&Number.isFinite(+site.lat)&&Number.isFinite(+site.lon)&&site.lat!==''&&site.lon!=='';
     const own=positionHTML(task.location?.latitude,task.location?.longitude,task.location?.accuracy);
     const where=own?own+' <small>(определено для заявки)</small>':siteHas?positionHTML(+site.lat,+site.lon)+` <small>(из места «${esc(site.name)}»)</small>`:'ещё не привязана';
-    panel.innerHTML=`<p class="meta">Общая точка заявки: ${where}</p>${canEdit?`<label class="field"><span class="lbl">Место работ для всех испытаний (куст, КНС, РУ, подстанция)</span><select data-task-site>${taskSiteOptions(task.siteId)}</select></label><div class="actions"><button type="button" class="btn ghost small" data-site-add>Новое место</button><button type="button" class="btn accent small" data-task-position>Где я нахожусь?</button></div><p class="hint" data-position-status>Координаты заявки наследуют все испытания комплекса.</p>`:''}`;
+    panel.innerHTML=`<p class="meta">Общая точка заявки: ${where}</p>${canEdit?`<label class="field"><span class="lbl">Место работ для всех испытаний (куст, КНС, РУ, подстанция)</span><select data-task-site>${taskSiteOptions(task.siteId)}</select></label>${location.hash.startsWith('#/e')?`<div class="actions"><button type="button" class="btn ghost small" data-site-add>Новое место</button><button type="button" class="btn accent small" data-task-position>Где я нахожусь?</button></div><p class="hint" data-position-status>Координаты заявки наследуют все испытания комплекса.</p>`:''}`:''}`;
     const actions=summary.querySelector('.actions');if(actions)actions.before(panel);else summary.append(panel);
     if(!canEdit)return;
     const select=panel.querySelector('[data-task-site]');
     const setSite=async id=>{const current=await dbGet(task.id);current.siteId=id;for(const item of current.items)item.values.kust_id=id;await dbPut(current);await router();};
     select.onchange=()=>setSite(select.value);
-    panel.querySelector('[data-site-add]').onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};
-    panel.querySelector('[data-task-position]').onclick=async event=>{
+    const siteAddBtn=panel.querySelector('[data-site-add]');if(siteAddBtn)siteAddBtn.onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};
+    const posBtn=panel.querySelector('[data-task-position]');if(posBtn)posBtn.onclick=async event=>{
       const button=event.currentTarget,status=panel.querySelector('[data-position-status]');button.disabled=true;status.textContent='Определяем место телефона, это может занять до 25 секунд…';
       try{await bindTaskPosition(task.id);await router();toast('Местоположение сохранено для заявки и её испытаний');}catch(error){status.textContent=error.message;button.disabled=false;}
     };
     app.querySelectorAll('[data-geolocate]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await bindTaskPosition(task.id);await router();toast('Общие координаты сохранены');}catch(error){toast(error.message);button.disabled=false;}});
     const siteField=app.querySelector('[data-f="kust_id"]');
-    if(siteField&&!app.querySelector('[data-inline-site]')){const add=document.createElement('button');add.type='button';add.className='btn ghost small';add.dataset.inlineSite='1';add.textContent='+ Новое место';siteField.closest('.field')?.after(add);add.onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};}
+    if(siteField&&location.hash.startsWith('#/e')&&!app.querySelector('[data-inline-site]')){const add=document.createElement('button');add.type='button';add.className='btn ghost small';add.dataset.inlineSite='1';add.textContent='+ Новое место';siteField.closest('.field')?.after(add);add.onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};}
   }
 };

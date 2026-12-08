@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_RELEASE = 'psgi-2026-12-08-v25.29';
+const APP_RELEASE = 'psgi-2026-12-08-v25.30';
 const RELEASE_NOTES = [
   'Телефоны и инструкции по охране труда доступны с главной и из раздела «Информация».',
   'В заявке начальника можно выбрать инструкции, посмотреть общий черновик и распечатать его после сохранения.',
@@ -341,7 +341,7 @@ function viewBackup(role) {
 
 function viewReleases(role) {
   header('Что нового в ПСГИ', `/${role}/more`);
-  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.29</h2><ul><li>Погода в новой заявке — в одну строку.</li><li>Вверху телефона в уведомлениях теперь значок ПСГИ вместо молнии.</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.28</h2><ul>
+  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.30</h2><ul><li>У начальника в заявке больше нет кнопок «Где я нахожусь» и «Новое место» — координаты отмечает монтёр на объекте.</li><li>Задачи ежедневника и заявки доходят до сотрудника, даже если его ФИО записано по-разному (например, «Родопский» и «Родопски»).</li><li>Вид работы при выдаче задания снимается повторным нажатием; под кнопками перечислены выбранные работы.</li><li>В заявке «Изменить» и «Удалить» — отдельной строкой внизу, без карандаша у «Приступить к работе».</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.29</h2><ul><li>Погода в новой заявке — в одну строку.</li><li>Вверху телефона в уведомлениях теперь значок ПСГИ вместо молнии.</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.28</h2><ul>
     <li>Задача из ежедневника видна только тому, кому её отправили. У отправителя и у других её нет.</li>
     <li>У ролей «Монтёр» и «Начальник» свой сотрудник: переключение роли не меняет, кто вы.</li>
     <li>Фамилия исправлена: Родопски.</li></ul>
@@ -475,8 +475,14 @@ async function enhanceTask(role, id) {
   const deleteButton = $('#delBtn');
   if (deleteButton) {
     const card=deleteButton.closest('.card'),editLink=card?.querySelector('a[href*="/edit/"]'),editHref=editLink?.getAttribute('href');
+    // «Изменить» и «Удалить» — отдельной строкой внизу заявки, не рядом с «Приступить к работе».
+    if(card&&(isManager(role)||canManageWorkerTask(task,me()))){
+      const row=document.createElement('div');row.className='actions task-manage';
+      const edit=document.createElement('a');edit.className='btn ghost small';edit.href=editHref||`#/${role}/edit/${task.id}`;edit.innerHTML=icon('edit')+' Изменить';
+      const del=document.createElement('button');del.type='button';del.className='btn danger small';del.innerHTML=icon('trash')+' Удалить';del.onclick=()=>deleteTask(task,`/${role}`);
+      row.append(edit,del);app.append(row);
+    }
     deleteButton.remove();editLink?.remove();
-    if(card&&(isManager(role)||canManageWorkerTask(task,me())))makeSwipeDelete(card,()=>deleteTask(task,`/${role}`),editHref);
     card?.querySelector('.actions')?.classList.add('task-actions-compact');
   }
   if (role === 'e' && location.hash.includes('/form')) {
