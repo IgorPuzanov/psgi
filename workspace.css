@@ -178,3 +178,8 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .daily-add #dailyCancel[hidden]{display:none}
 .daily-swipe-actions{max-width:calc(100% - 44px)}
 .daily-act{flex:1 1 auto;min-width:0;padding:0 6px;white-space:nowrap;font-size:.74rem}
+/* 25.27: «Кому» в ежедневнике и рабочий стол монтёра. */
+.daily-to { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: .85rem; color: var(--muted); }
+.daily-to select { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; color: var(--ink); background: var(--card); }
+.daily-who { display: inline-block; margin-left: 6px; font-size: .72rem; color: var(--brand); font-weight: 600; }
+.el-tasks-title { font-size: 1.05rem; margin: 14px 2px 8px; }

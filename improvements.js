@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_RELEASE = 'psgi-2026-12-08-v25.26';
+const APP_RELEASE = 'psgi-2026-12-08-v25.27';
 const RELEASE_NOTES = [
   'Телефоны и инструкции по охране труда доступны с главной и из раздела «Информация».',
   'В заявке начальника можно выбрать инструкции, посмотреть общий черновик и распечатать его после сохранения.',
@@ -341,7 +341,10 @@ function viewBackup(role) {
 
 function viewReleases(role) {
   header('Что нового в ПСГИ', `/${role}/more`);
-  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.26</h2><ul>
+  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.27</h2><ul>
+    <li>У электромонтёра свой рабочий стол: приветствие, погода, ежедневник и заявки.</li>
+    <li>В ежедневнике начальник и мастер выбирают «Кому» дать задачу; получатель видит «от …», постановщик — отметку о выполнении. На другой телефон задачу можно отправить сообщением.</li></ul>
+    <p class="meta">08.12.2026 · 25.26</p><ul>
     <li>Погода на главном экране — одной строкой, ежедневник компактнее.</li>
     <li>Задачу ежедневника смахните влево: «Завтра», «Другой день», «Изменить», «Удалить».</li>
     <li>«Выданные задания» — сразу под ежедневником.</li></ul>
@@ -593,6 +596,8 @@ async function router() {
     } else await routeCore();
     if (sequence !== routeSequence) return;
     await enhancePage(role, parts); bottomNav(); voiceButton();
+    // На столе монтёра приветствие с погодой — первым блоком, как у начальника.
+    if (role === 'e' && parts.length === 1) { const hello = app.querySelector('.staff-hello'); if (hello && app.firstElementChild !== hello) app.prepend(hello); }
   } catch (error) {
     console.error(error);
     toast(error.message || 'Не удалось открыть раздел. Данные сохранены.');

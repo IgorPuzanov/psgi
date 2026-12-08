@@ -18,12 +18,19 @@ function updateDailyNotes(change){
   });
 }
 
+// Задачи можно давать сотрудникам: начальник и мастер выбирают «Кому» (журнал замечаний ПСГИ-003).
+// Без сервера задача видна получателю только на этом телефоне; на другой телефон её отправляют сообщением.
 async function bindDailyNotes(panel){
   const today=workplaceDay();
+  const self=me()||'',canAssign=!location.hash.startsWith('#/e');
+  const people=getStaff().filter(n=>n!==self);
+  const visible=n=>n.to?(n.from===self||n.to===self||n.to==='__all'):(!n.by||n.by===self);
+  const who=n=>n.to&&n.from===self?`<small class="daily-who">→ ${esc(n.to==='__all'?'всем':n.to)}</small>`:n.from&&n.from!==self?`<small class="daily-who">от ${esc(n.from)}</small>`:'';
   panel.innerHTML=`<form id="dailyNoteForm">
       <div class="daily-heading"><h2>Ежедневник</h2>
         <input type="date" name="day" aria-label="Дата ежедневника" value="${today}" required></div>
       <div class="daily-add"><textarea name="text" rows="1" maxlength="1000" required placeholder="Новая задача" aria-label="Что сделать"></textarea><button class="btn accent small" type="submit" aria-label="Добавить задачу">+</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button></div>
+      ${canAssign?`<label class="daily-to"><span>Кому</span><select name="to"><option value="">Себе</option><option value="__all">Всем</option>${people.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}
     </form>
     <p class="meta" id="dailyStatus" role="status"></p><div id="dailyList"></div>`;
   const form=panel.querySelector('form'),list=panel.querySelector('#dailyList'),status=panel.querySelector('#dailyStatus');
@@ -36,13 +43,13 @@ async function bindDailyNotes(panel){
       <button type="button" class="daily-act" data-daily-edit="${esc(note.id)}">Изменить</button>
       <button type="button" class="daily-act danger" data-daily-delete="${esc(note.id)}">Удалить</button></div><div class="daily-front"><label>
     <input type="checkbox" data-daily-check="${esc(note.id)}" ${note.done?'checked':''}>
-    <span>${esc(note.text)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
+    <span>${esc(note.text)}${who(note)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
     <div class="daily-row-actions">
       <button class="daily-icon" data-daily-open="${esc(note.id)}" type="button" aria-label="Действия: перенести, изменить, удалить" title="Перенести, изменить, удалить">⋯</button>
     </div></div></li>`).join('')}</ul>`;
   const draw=()=>{
-    const chosen=notes.filter(note=>note.day===day.value);
-    const overdue=notes.filter(note=>note.day<today&&note.day!==day.value&&!note.done);
+    const chosen=notes.filter(note=>visible(note)&&note.day===day.value);
+    const overdue=notes.filter(note=>visible(note)&&note.day<today&&note.day!==day.value&&!note.done);
     list.innerHTML=(chosen.length?rows(chosen)+'<p class="daily-tip">Смахните задачу влево, чтобы перенести на завтра или другой день.</p>':'<p class="meta">На выбранную дату задач нет.</p>')+
       (overdue.length?`<details class="daily-overdue" ${day.value===today?'open':''}><summary>Просрочено · ${overdue.length}</summary>${rows(overdue)}</details>`:'');
   };
@@ -133,12 +140,19 @@ async function bindDailyNotes(panel){
   };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const content=text.value.trim(),date=day.value,id=editing;
+    const content=text.value.trim(),date=day.value,id=editing,to=form.elements.to?.value||'';
     if(!content||!date)return;
     add.disabled=true;
     const ok=await save(current=>id?current.map(note=>note.id===id?{...note,text:content,day:date}:note):
-      [...current,{id:crypto.randomUUID(),text:content,day:date,done:false}],id?'Задача обновлена.':'Задача добавлена.');
+      [...current,{id:crypto.randomUUID(),text:content,day:date,done:false,by:self,...(to?{to,from:self}:{})}],id?'Задача обновлена.':to?`Задача для ${to==='__all'?'всех':to} добавлена.`:'Задача добавлена.');
     add.disabled=false;
     if(ok&&editing===id&&text.value.trim()===content)reset();
+    // Отправить задачу получателю сообщением (Telegram, WhatsApp, СМС) — пока нет общего сервера.
+    if(ok&&to&&!id&&panel.isConnected){
+      const msg=`Задача от ${self||'руководителя'} на ${fmtDate(date)}: ${content}`;
+      const send=document.createElement('button');send.type='button';send.className='daily-undo';send.textContent='Отправить сообщением';
+      send.onclick=async()=>{try{if(navigator.share)await navigator.share({text:msg});else{await navigator.clipboard.writeText(msg);status.textContent='Текст задачи скопирован — вставьте его в сообщение.';}}catch{}};
+      status.append(' ',send);
+    }
   };
 }
