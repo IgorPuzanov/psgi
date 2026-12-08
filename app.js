@@ -671,7 +671,12 @@ function viewRoles() {
     lsSet('workspaceDesk',button.dataset.workspaceDesk);
     router();
   });
-  const weatherBox=$('#homeW');let weatherPaint=0;
+  bindHomeWeather($('#homeW'));
+}
+// Погода на главном экране: показ, выбор города, обновление (общая для столов начальника и монтёра).
+function bindHomeWeather(weatherBox) {
+  if (!weatherBox) return;
+  let weatherPaint=0;
   const paintWeather=async mode=>{
     const sequence=++weatherPaint;
     weatherBox.innerHTML=weatherHTML(jget('homeW',null),mode==='city'?'Выбор города…':'Обновляем погоду…');
@@ -785,12 +790,19 @@ function bindNotifyBtn() {
 }
 
 async function viewElList() {
-  header('Мои заявки', '/');
+  header('Рабочий стол', '/');
   const all = (await dbAll()).filter(t => t.status === 'sent' || isTaskAssignedTo(t, me())).sort(byNew);
   const tasks = applyFilter(all, filterE, true);
   const pending = all.filter(t => t.status === 'pending').length;
   const secHTML = await sectionsHTML('e');
+  // Рабочий стол монтёра: приветствие с погодой, ежедневник и задачи от руководителя — как у начальника.
+  const d = new Date(), h = d.getHours();
+  const hello = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   app.innerHTML = `
+    <section class="home-hello staff-hello"><div><p class="hh-day">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}</p>
+      <h2 id="homeGreeting">${hello}</h2></div><div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
+    <section id="dailyNotes" class="card daily-notes" aria-label="Ежедневник"></section>
+    <h2 class="el-tasks-title">Мои заявки</h2>
     ${secHTML}
     ${notifyBtnHTML()}
     <a class="btn accent" href="#/e/new">+ Новая заявка</a><div class="gap"></div>
@@ -807,6 +819,8 @@ async function viewElList() {
           <a class="btn accent small" href="#/e/task/${t.id}">${t.status === 'new' ? 'Приступить к работе' : 'Продолжить'}</a></div>` : ''}</div>`;
     }).join('') : `<div class="card meta">${filterE === 'work' ? 'Новых заявок нет.' : 'Здесь заявок нет.'}</div>`}`;
   bindNotifyBtn();
+  bindHomeWeather($('#homeW'));
+  bindDailyNotes($('#dailyNotes'));
   app.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filterE = b.dataset.filter; router(); });
   // «Не выполнялась» прямо из списка, не открывая заявку
   app.querySelectorAll('[data-nd]').forEach(b => b.onclick = async () => {
@@ -2304,7 +2318,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.26';
+const PSGI_SW_VERSION = '25.27';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
