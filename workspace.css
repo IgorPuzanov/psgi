@@ -194,3 +194,5 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .daily-until.late { color: #c0392b; font-weight: 600; }
 #dailyNotif { margin-top: 6px; }
 .daily-row { overflow: visible; border-radius: 0; margin: 0; }
+.daily-opts .daily-to input[type=date] { min-width: 10.5em; padding-right: 4px; }
+.daily-opts .daily-to { flex: 1 1 210px; }
