@@ -798,6 +798,8 @@ function bindNotifyBtn() {
 
 async function viewElList() {
   header('Рабочий стол', '/');
+  // Как у начальника: сверху логотип ПСГИ (компактный), без стрелки «Назад».
+  $('#topBrand').hidden=false;$('#title').hidden=true;$('#backBtn').hidden=true;
   const all = (await dbAll()).filter(t => t.status === 'sent' || isTaskAssignedTo(t, me())).sort(byNew);
   const tasks = applyFilter(all, filterE, true);
   const pending = all.filter(t => t.status === 'pending').length;

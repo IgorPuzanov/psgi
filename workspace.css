@@ -223,3 +223,4 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .tiles .tile b, .tiles .tile strong, .tiles .tile .t-title { font-size: 14px; line-height: 1.2; }
 .tiles .tile { flex-direction: row !important; justify-content: flex-start !important; text-align: left !important; min-height: 0 !important; padding: 8px 10px !important; }
 .tiles .tile { padding-right: 28px !important; position: relative; }
+.top-brand { width: min(180px,50vw); }
