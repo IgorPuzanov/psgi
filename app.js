@@ -1420,7 +1420,7 @@ async function viewEdit(role, id) {
     <label class="field"><span class="lbl">Объект <b class="req">*</b></span><input name="object" value="${esc(t.object)}" autocomplete="off" placeholder="Например: КТПН-12, куст 45 (начните вводить — будут подсказки)"></label>
     <input type="hidden" name="address" value="${esc(t.address)}">
     <label class="field"><span class="lbl">Место проведения испытаний</span><input name="testPlace" value="${esc(t.testPlace||'')}" placeholder="Например: КНС-3, РУ-0,4 кВ, ячейка 5"></label>
-    <div class="row" style="--n:3">${protocolConditionFields.map(([key,label])=>`<label class="field"><span class="lbl">${label}</span><input type="number" name="${key}" step="any" ${key==='humidity'?'min="0" max="100"':key==='pressure'?'min="0"':''} value="${esc(t[key]??'')}"></label>`).join('')}</div>
+    <span class="lbl">Погода на объекте</span><div class="weather-line">${protocolConditionFields.map(([key,label])=>`<label class="field"><span class="lbl">${({temp_air:'Темп., °C',humidity:'Влажн., %',pressure:'Давл., мм'})[key]||label}</span><input type="number" name="${key}" step="any" ${key==='humidity'?'min="0" max="100"':key==='pressure'?'min="0"':''} value="${esc(t[key]??'')}"></label>`).join('')}</div>
     <label class="field"><span class="lbl">Испытуемое оборудование</span><input name="equipment" value="${esc(t.equipment)}" autocomplete="off" placeholder="Например: трансформатор ТМГ-400, двигатель насоса Н-2"><span class="hint">То, что испытывают. Измерительные приборы выбираются в блоке «Приборы».</span></label>
     <label class="field"><span class="lbl">Дата</span><input type="date" name="date" value="${esc(t.date)}"></label>
     <h3 class="mt">Исполнители</h3>
@@ -2318,7 +2318,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.27';
+const PSGI_SW_VERSION = '25.29';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 

@@ -24,8 +24,10 @@ async function bindDailyNotes(panel){
   const today=workplaceDay();
   const self=me()||'',canAssign=!location.hash.startsWith('#/e');
   const people=getStaff().filter(n=>n!==self);
-  const visible=n=>n.to?(n.from===self||n.to===self||n.to==='__all'):(!n.by||n.by===self);
-  const who=n=>n.to&&n.from===self?`<small class="daily-who">→ ${esc(n.to==='__all'?'всем':n.to)}</small>`:n.from&&n.from!==self?`<small class="daily-who">от ${esc(n.from)}</small>`:'';
+  // Задача с получателем видна только получателю («Всем» — всем, кроме постановщика). Личные — только автору.
+  // Старые записи без автора видны только на столах начальника и мастера.
+  const visible=n=>n.to?(n.to===self||(n.to==='__all'&&n.from!==self)):(n.by!==undefined?n.by===self:canAssign);
+  const who=n=>n.from&&n.from!==self?`<small class="daily-who">от ${esc(n.from)}</small>`:'';
   panel.innerHTML=`<form id="dailyNoteForm">
       <div class="daily-heading"><h2>Ежедневник</h2>
         <input type="date" name="day" aria-label="Дата ежедневника" value="${today}" required></div>
@@ -144,7 +146,7 @@ async function bindDailyNotes(panel){
     if(!content||!date)return;
     add.disabled=true;
     const ok=await save(current=>id?current.map(note=>note.id===id?{...note,text:content,day:date}:note):
-      [...current,{id:crypto.randomUUID(),text:content,day:date,done:false,by:self,...(to?{to,from:self}:{})}],id?'Задача обновлена.':to?`Задача для ${to==='__all'?'всех':to} добавлена.`:'Задача добавлена.');
+      [...current,{id:crypto.randomUUID(),text:content,day:date,done:false,by:self,...(to?{to,from:self}:{})}],id?'Задача обновлена.':to?`Задача отправлена: ${to==='__all'?'всем':to}. В вашем ежедневнике её не будет.`:'Задача добавлена.');
     add.disabled=false;
     if(ok&&editing===id&&text.value.trim()===content)reset();
     // Отправить задачу получателю сообщением (Telegram, WhatsApp, СМС) — пока нет общего сервера.

@@ -206,6 +206,13 @@
     bar.onclick = e => {
       const b = e.target.closest('[data-switch-role]'); if (!b) return;
       const r = b.dataset.switchRole;
+      // У каждой роли свой сотрудник: монтёр выбирает себя в поле «Сотрудник», у начальника — начальник из списка.
+      if (r !== role()) {
+        lsSet('psgiMe:' + role(), lsGet('me') || '');
+        const saved = lsGet('psgiMe:' + r);
+        const boss = getStaff().find(n => /начальник/i.test(staffPos(n))) || '';
+        lsSet('me', saved !== null ? saved : r === 'b' ? boss : '');
+      }
       lsSet(ROLE_KEY, r); lsSet('role', r); if (r === 'b') lsSet('workspaceDesk', 'b');
       paint(); location.hash = r === 'e' ? '#/e' : '#/';
     };
@@ -214,7 +221,20 @@
     paint(); guard();
   }
 
+  // Фамилия исправлена: «Родопский» → «Родопски» во всех списках на телефоне.
+  function renameStaff() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!/^(staff|staffPos|me|psgiMe:.*|psgiStaffList)$/.test(k)) continue;
+        const v = localStorage.getItem(k);
+        if (v && v.includes('Родопский')) localStorage.setItem(k, v.replaceAll('Родопский', 'Родопски'));
+      }
+    } catch {}
+  }
+
   function init() {
+    renameStaff();
     if (TEST_MODE) testSwitch();
     else if (!LOGIN_ENABLED) return roleSwitch();
     else if (!current()) showLogin('');
