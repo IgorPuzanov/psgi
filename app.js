@@ -10,17 +10,30 @@ const fmtDT = d => d ? new Date(d).toLocaleString('ru-RU', { day: '2-digit', mon
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { throw new Error('Не удалось сохранить данные. Проверь свободное место и сделай резервную копию.'); } };
 
+// Полное ФИО по короткому «Кондин С. О.», если сотрудник есть в загруженном списке; иначе инициалы
+// с неразрывными пробелами, чтобы они не разрывались по строкам (ПСГИ-025).
+function personFullName(short) {
+  try {
+    const list = JSON.parse(localStorage.getItem('psgiStaffList') || '[]');
+    const p = list.find(x => `${x.family} ${x.name[0]}. ${x.patronymic[0]}.` === short);
+    if (p) return `${p.family} ${p.name} ${p.patronymic}`;
+  } catch {}
+  return String(short || '').replace(/ (?=[А-ЯЁA-Z]\.)/g, ' ');
+}
+const HIDDEN_WORK_TYPES = ['technical_survey'];
 const STATUS = {
   new: ['Новая', 'st-new'],
   briefed: ['Инструктаж пройден', 'st-brief'],
   draft: ['Заполняется', 'st-draft'],
   pending: ['Ждёт отправки', 'st-pending'],
-  sent: ['Выполнено', 'st-sent']
+  sent: ['На проверке', 'st-sent']
 };
+STATUS.accepted = ['Принято', 'st-sent'];
 STATUS.returned = ['На доработке', 'st-not'];
 // Статус с учётом «Работа не выполнялась»
 function stOf(t) {
   if (t.status === 'sent' && t.outcome === 'notdone') return ['Работа не выполнялась', 'st-not'];
+  if (t.status === 'sent' && t.acceptedAt) return STATUS.accepted;
   return STATUS[t.status] || STATUS.new;
 }
 
@@ -290,6 +303,19 @@ const secVisible = (sec, v) => !sec.show || sec.show(v);
 // Все поля протокола одним списком
 function flatFields(wt, v) {
   return wt.form.filter(sec => secVisible(sec, v)).flatMap(sec => expand(sec.fields, v).flatMap(f => f.type === 'row' ? rowChildren(f) : [f]));
+}
+// Есть ли в протоколе хоть одно измерение: число, строка таблицы или результат проверки.
+function hasMeasurements(wt, v) {
+  const fields = flatFields(wt, v);
+  const measurable = f => f.type === 'number' || f.type === 'table' || f.type === 'checklist' || (f.type === 'select' && f.options?.includes?.(NOT_DONE));
+  if (!fields.some(measurable)) return true;
+  return fields.some(f => {
+    const x = v[f.id];
+    if (f.type === 'number') return String(x ?? '').trim() !== '';
+    if (f.type === 'table' || f.type === 'checklist') return Array.isArray(x) && x.some(r => Object.entries(r || {}).some(([c, y]) => c !== 'name' && String(y ?? '').trim()));
+    if (f.type === 'select' && f.options?.includes?.(NOT_DONE)) return String(x ?? '').trim() !== '' && x !== NOT_DONE;
+    return false;
+  });
 }
 const missingOf = (wt, v) => flatFields(wt, v).filter(f => f.required && !String(v[f.id] ?? '').trim());
 // Тексты норм ПУЭ и РД к пункту испытаний (раскрываются по нажатию)
@@ -739,8 +765,8 @@ async function notify(title, body, hash) {
   if (!canNotify() || Notification.permission !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await reg.showNotification(title, { body, icon: 'icon.svg', badge: 'icon.svg', data: { hash }, tag: title });
-    else new Notification(title, { body, icon: 'icon.svg' });
+    if (reg) await reg.showNotification(title, { body, icon: 'psgi-approved-icon-192.png', badge: 'psgi-badge-96.png', data: { hash }, tag: title });
+    else new Notification(title, { body, icon: 'psgi-approved-icon-192.png' });
   } catch (e) {}
 }
 function notifyBtnHTML() {
@@ -932,12 +958,15 @@ function shareValues(t, k, id, oldVal) {
 }
 const isShared = id => id === 'proto_no' || SHARED_FIELDS.includes(id);
 // Заключение ставится само по проверкам, пока его не поменяли вручную
+// Значения вне нормы всегда дают «Не годна»: ручной выбор «Годна» их не перекрывает (аудит 25.24, P0).
 function autoConclusion(wt, v) {
-  if (v.concl_manual) return;
   const r = wt.check(v), bad = Object.values(r).some(x => x.ok === false), good = Object.values(r).some(x => x.ok === true);
-  if (bad) v.conclusion = 'Не годна к эксплуатации';
-  else if (good) v.conclusion = 'Годна к эксплуатации';
+  if (bad) { v.conclusion = 'Не годна к эксплуатации'; return; }
+  if (v.concl_manual) return;
+  if (good) v.conclusion = 'Годна к эксплуатации';
 }
+// Единый источник заключения для всех видов: карточка, просмотр начальника, бумага, PDF.
+function syncConclusions(t) { for (const x of t.items || []) if (!x.skip && WORK_TYPES[x.type]) autoConclusion(WORK_TYPES[x.type], x.values); }
 // Подставляет запомненные значения (норма выключателя по типу и току)
 function applyMemo(wt, v) {
   for (const f of flatFields(wt, v)) {
@@ -960,7 +989,21 @@ function secCardHTML(t, k, i, sec, v, ro, wt) {
   return `<details class="card sec" data-sec="${i}" ${isSecOpen(t, k, i, wt, v) ? 'open' : ''}><summary><span class="sec-m" data-secmark="${i}"></span><span class="sec-t">${esc(sec.title)}</span></summary>
     <div class="sec-body">${sectionInner(sec, v, ro, wt, true)}</div></details>`;
 }
+const draftKey = id => 'psgiDraft:' + id;
+function draftPut(t) { try { localStorage.setItem(draftKey(t.id), JSON.stringify({ at: t.savedAt, items: t.items.map(x => ({ values: x.values, skip: !!x.skip, reason: x.reason || '' })) })); } catch {} }
+function draftDone(id, at) { try { const d = JSON.parse(localStorage.getItem(draftKey(id)) || 'null'); if (d && d.at === at) localStorage.removeItem(draftKey(id)); } catch {} }
+// Если остался более новый черновик, чем запись в базе, — возвращаем его значения.
+function draftRestore(t) {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(t.id)) || 'null');
+    if (!d || !(d.at > (t.savedAt || 0)) || d.items.length !== t.items.length) return false;
+    d.items.forEach((x, i) => { t.items[i].values = x.values; t.items[i].skip = x.skip; t.items[i].reason = x.reason; });
+    t.savedAt = d.at; dbPut(t).then(() => draftDone(t.id, d.at));
+    return true;
+  } catch { return false; }
+}
 function renderForm(box, t, k) {
+  if (t.status !== 'pending' && t.status !== 'sent') draftRestore(t);
   if (!t.items.length) { box.innerHTML = '<div class="card meta">В заявке нет испытаний. Нажмите «Изменить», чтобы добавить.</div>'; return; }
   k = Math.min(Math.max(0, k), t.items.length - 1);
   const it = t.items[k], wt = WORK_TYPES[it.type], v = it.values;
@@ -977,7 +1020,9 @@ function renderForm(box, t, k) {
   if (n > 1) swipeNav = { prev: k > 0 ? `/e/task/${t.id}/form/${k - 1}` : null, next: k < n - 1 ? `/e/task/${t.id}/form/${k + 1}` : null };
   if (t.status === 'new') html += `<div class="banner warn">Сначала пройдите инструктаж. Без него протоколы не отправятся.</div>`;
   if (t.status === 'pending') html += `<div class="banner warn">Сохранено на телефоне и ждёт интернета. Отправится само.</div>`;
-  if (t.status === 'sent') html += `<div class="banner ok">Готово к проверке ${fmtDT(t.sentAt)}. Доступно в роли начальника на этом устройстве.</div>`;
+  if (t.status === 'sent') html += `<div class="banner ok">Готово к проверке ${fmtDT(t.sentAt)}. Доступно в роли начальника на этом устройстве.</div>` +
+    // Исправить результаты можно, пока начальник не принял работу; после правки протоколы сдаются заново (ПСГИ-037).
+    (!t.acceptedAt && t.outcome !== 'notdone' ? '<button class="btn ghost small" id="reopenBtn">Исправить результаты</button>' : t.acceptedAt ? `<p class="meta">Работа принята ${fmtDT(t.acceptedAt)}. Для исправлений начальник возвращает заявку на доработку.</p>` : '');
   html += `<div class="card proto-head"><span class="meta">Протокол ${k + 1} из ${n} · ${esc(typeCode(it.type))}</span><h3>${esc(typeName(it.type))}</h3>
     ${ro ? '' : it.skip ? `<button class="btn ghost small mt" id="unskipBtn">Вернуть испытание</button>`
       : `<button class="btn ghost small mt" id="skipBtn">Это испытание не выполнялось</button>`}</div>`;
@@ -995,6 +1040,11 @@ function renderForm(box, t, k) {
 
   if (!ro) html += `<div class="sticky-actions"><div class="inner"><button class="btn accent" id="sendBtn">Завершить — подготовить к проверке${n > 1 ? ` (${n})` : ''}</button></div></div>`;
   box.innerHTML = html;
+  const reopen = box.querySelector('#reopenBtn');
+  if (reopen) reopen.onclick = async () => {
+    if (!confirm('Открыть протоколы для исправления? После правки нажмите «Завершить», чтобы сдать заново.')) return;
+    t.status = 'draft'; t.reopenedAt = Date.now(); await dbPut(t); router();
+  };
   if (!it.skip) applyChecks(box, wt, v);
   // Запоминаем, какие пункты развёрнуты
   box.addEventListener('toggle', e => {
@@ -1009,7 +1059,10 @@ function renderForm(box, t, k) {
   const save = () => {
     if (t.status === 'briefed') t.status = 'draft';
     t.savedAt = Date.now();
-    return dbPut(t);
+    // Сначала мгновенный черновик в localStorage: значение не теряется при быстрой перезагрузке,
+    // пока IndexedDB ещё не записала заявку (аудит 25.24, P1).
+    const at = t.savedAt; draftPut(t);
+    return dbPut(t).then(r => { draftDone(t.id, at); return r; });
   };
   // Испытание не проводилось — с причиной
   const skipBtn = $('#skipBtn'), unskipBtn = $('#unskipBtn');
@@ -1200,11 +1253,20 @@ function renderForm(box, t, k) {
     for (let j = 0; j < n; j++) {
       const x = t.items[j];
       if (x.skip) continue;
-      const w = WORK_TYPES[x.type], cnt = missingOf(w, x.values).length;
+      const w = WORK_TYPES[x.type], miss = missingOf(w, x.values), cnt = miss.length;
       if (!cnt) continue;
-      toast(`Протокол ${j + 1}: не заполнено обязательных полей — ${cnt}`);
+      // Называем пропущенные поля, а не только их количество (аудит 25.24, P1).
+      const names = miss.slice(0, 3).map(f => `«${f.label}»`).join(', ') + (cnt > 3 ? ` и ещё ${cnt - 3}` : '');
+      toast(`Протокол ${j + 1} (${typeName(x.type)}): не заполнено ${names}`);
       if (j === k) markMissing(box, wt, v);
       else { highlightMissing = true; location.hash = `/e/task/${t.id}/form/${j}`; }
+      return;
+    }
+    // Протокол без единого измерения: нужно заполнить или отметить «Это испытание не выполнялось».
+    const empty = t.items.findIndex(x => !x.skip && !hasMeasurements(WORK_TYPES[x.type], x.values));
+    if (empty >= 0) {
+      toast(`Протокол ${empty + 1} (${typeName(t.items[empty].type)}): нет ни одного измерения. Заполните результаты или нажмите «Это испытание не выполнялось» с причиной.`);
+      if (empty !== k) location.hash = `/e/task/${t.id}/form/${empty}`;
       return;
     }
     const warn = t.items.map((x, j) => {
@@ -1220,7 +1282,10 @@ function renderForm(box, t, k) {
         .filter(f => f.type === 'select' && f.options.includes(NOT_DONE) && !String(x.values[f.id] ?? '').trim())
         .forEach(f => { x.values[f.id] = NOT_DONE; });
     }
-    t.outcome = 'done'; t.reason = '';
+    // Если ни одно испытание не проводилось, заявка не считается выполненной.
+    if (t.items.every(x => x.skip)) { t.outcome = 'notdone'; t.reason = [...new Set(t.items.map(x => x.reason).filter(Boolean))].join('; ') || 'испытания не проводились'; }
+    else { t.outcome = 'done'; t.reason = ''; }
+    t.acceptedAt = null;
     await submit(t);
   };
 }
@@ -1270,6 +1335,8 @@ const protocolConditionFields=[['temp_air','Температура воздух�
 function protocolValues(task, values) {
   const result={...values};
   if (!String(result.place??'').trim()) result.place=task.testPlace||task.address||task.object||'';
+  // Дата испытаний по умолчанию — дата задания; её можно изменить (ПСГИ-036).
+  if (!String(result.proto_date??'').trim()&&task.date) result.proto_date=task.date;
   for (const [key] of protocolConditionFields) {
     if (!String(result[key]??'').trim()&&String(task[key]??'').trim()) result[key]=String(task[key]);
   }
@@ -1307,8 +1374,10 @@ async function viewEdit(role, id) {
     existing?.find(previous => previous.id === doc.id) || doc);
   if (!crew.members.length) crew.members.push('');
 
-  const typeOpts = sel => `<option value="">— выберите испытание —</option><option value="__ktpn">Испытание КТПН — комплекс</option>` +
-    Object.entries(WORK_TYPES).map(([key, w]) => `<option value="${key}" ${key === sel ? 'selected' : ''}>${esc(w.short)}</option>`).join('');
+  // «Комплекс КТПН» и «Техосвидетельствование» убраны из выбора (журнал замечаний ПСГИ-007, ПСГИ-008); старые заявки с ними открываются.
+  const pickable = ([key]) => !HIDDEN_WORK_TYPES.includes(key);
+  const typeOpts = sel => `<option value="">— выберите испытание —</option>` +
+    Object.entries(WORK_TYPES).filter(e => pickable(e) || e[0] === sel).map(([key, w]) => `<option value="${key}" ${key === sel ? 'selected' : ''}>${esc(w.short)}</option>`).join('');
   const personOpts = (field, selected) =>
     `<option value="">— не назначен —</option>` +
     staffForCrewField(field, selected).map(name => `<option ${name === selected ? 'selected' : ''}>${esc(name)}</option>`).join('') +
@@ -1325,20 +1394,20 @@ async function viewEdit(role, id) {
     ${staged ? '<h2>Выбери вид работы</h2>' : '<span class="lbl">Испытания <b class="req">*</b></span>'}
     <div id="tests"></div>
     ${staged ? `<div class="work-choices" aria-label="Виды работ">
-      ${[['__ktpn', 'rig', 'Испытание КТПН — комплекс'], ...Object.entries(WORK_TYPES).map(([id, type]) => [id, 'meter', type.short])]
+      ${Object.entries(WORK_TYPES).filter(pickable).map(([id, type]) => [id, 'meter', type.short])
         .map(([id, glyph, name]) => `<button type="button" data-work-pick="${id}" aria-pressed="false">${icon(glyph)}<span>${esc(name)}</span></button>`).join('')}</div>` : ''}
-    <button type="button" class="btn ghost small" id="addTest">+ Добавить испытание</button>
+    ${staged ? '<p class="hint" id="workPickCount"></p>' : '<button type="button" class="btn ghost small" id="addTest">+ Добавить испытание</button>'}
     <div class="gap"></div>
     ${staged ? '<details id="editorWorkFields" class="editor-work-fields"><summary>Объект и исполнители</summary>' : ''}
-    <label class="field"><span class="lbl">Куст / подстанция</span><select name="siteId" id="editorSite">${taskSiteOptions(t.siteId)}</select></label><button type="button" class="btn ghost small" id="editorAddSite">+ Новый куст / подстанция</button>
+    <label class="field"><span class="lbl">Место работ (куст, КНС, РУ, подстанция)</span><select name="siteId" id="editorSite">${taskSiteOptions(t.siteId)}</select></label><button type="button" class="btn ghost small" id="editorAddSite">+ Новое место</button>
     <div class="gap"></div>
     <details class="editor-devices" ${staged ? '' : 'open'}><summary>Приборы</summary><p class="hint" id="devHint"></p><div id="devBox" class="dev-pick"></div></details>
     <div class="gap"></div>
-    <label class="field"><span class="lbl">Объект <b class="req">*</b></span><input name="object" value="${esc(t.object)}" autocomplete="off" placeholder="Начните вводить — появятся подсказки"></label>
-    <label class="field"><span class="lbl">Адрес</span><input name="address" value="${esc(t.address)}" autocomplete="off"></label>
-    <label class="field"><span class="lbl">Место проведения испытаний</span><input name="testPlace" value="${esc(t.testPlace||'')}" placeholder="По умолчанию адрес или объект"></label>
+    <label class="field"><span class="lbl">Объект <b class="req">*</b></span><input name="object" value="${esc(t.object)}" autocomplete="off" placeholder="Например: КТПН-12, куст 45 (начните вводить — будут подсказки)"></label>
+    <input type="hidden" name="address" value="${esc(t.address)}">
+    <label class="field"><span class="lbl">Место проведения испытаний</span><input name="testPlace" value="${esc(t.testPlace||'')}" placeholder="Например: КНС-3, РУ-0,4 кВ, ячейка 5"></label>
     <div class="row" style="--n:3">${protocolConditionFields.map(([key,label])=>`<label class="field"><span class="lbl">${label}</span><input type="number" name="${key}" step="any" ${key==='humidity'?'min="0" max="100"':key==='pressure'?'min="0"':''} value="${esc(t[key]??'')}"></label>`).join('')}</div>
-    <label class="field"><span class="lbl">Оборудование</span><input name="equipment" value="${esc(t.equipment)}" autocomplete="off"></label>
+    <label class="field"><span class="lbl">Испытуемое оборудование</span><input name="equipment" value="${esc(t.equipment)}" autocomplete="off" placeholder="Например: трансформатор ТМГ-400, двигатель насоса Н-2"><span class="hint">То, что испытывают. Измерительные приборы выбираются в блоке «Приборы».</span></label>
     <label class="field"><span class="lbl">Дата</span><input type="date" name="date" value="${esc(t.date)}"></label>
     <h3 class="mt">Исполнители</h3>
     <div id="crew"></div>
@@ -1356,6 +1425,12 @@ async function viewEdit(role, id) {
     </section></form>`;
 
   const editorForm = $('#ef');
+  // Погода главного экрана (не старше 3 часов) подставляется в пустые поля задания; поправить можно вручную (ПСГИ-017).
+  { const w = jget('homeW', null);
+    if (w && Date.now() - w.at < 3 * 3600e3) for (const [key, src] of [['temp_air', 't'], ['humidity', 'humidity'], ['pressure', 'pressure']]) {
+      const input = editorForm.elements[key];
+      if (input && !String(input.value).trim() && Number.isFinite(w[src])) input.value = w[src];
+    } }
   const selectedSafety = () => [...editorForm.querySelectorAll('[data-safety-id]:checked')].map(input => input.dataset.safetyId);
   const validateWork = () => {
     if (!items.some(item => item.type)) { toast('Выбери хотя бы одно испытание'); return false; }
@@ -1383,7 +1458,7 @@ async function viewEdit(role, id) {
       const people = [...new Set([crew.respHead, crew.foreman, ...crew.members].filter(Boolean))];
       $('#editorReview').innerHTML = `<dl><dt>Объект</dt><dd>${esc(editorForm.elements.object.value.trim())}</dd>
         <dt>Виды работ</dt><dd>${items.filter(item => item.type).map(item => esc(typeName(item.type))).join('<br>')}</dd>
-        <dt>Исполнители</dt><dd>${people.map(esc).join(', ') || 'Ещё не назначены'}</dd>
+        <dt>Исполнители</dt><dd>${people.map(n => esc(personFullName(n))).join(', ') || 'Ещё не назначены'}</dd>
         <dt>Дополнительные инструкции</dt><dd>${safetySnapshot(selectedSafety()).map(doc => esc(doc.code)).join(', ') || 'Без дополнительных инструкций'}</dd></dl>`;
     }
     if (scroll) window.scrollTo(0, 0);
@@ -1403,7 +1478,8 @@ async function viewEdit(role, id) {
 
   const testsBox = $('#tests'), crewBox = $('#crew');
   const drawWorkChoices = () => {
-    if (staged) testsBox.hidden = items.length === 1 && !items[0].type;
+    // Выбранные работы видны нажатыми кнопками; отдельные списки сверху не сжимают область выбора (ПСГИ-005, ПСГИ-006).
+    if (staged) { testsBox.hidden = true; const c = items.filter(i => i.type).length; const h = $('#workPickCount'); if (h) h.textContent = c ? `Выбрано работ: ${c}` : 'Можно выбрать несколько работ.'; }
     for (const button of editorForm.querySelectorAll('[data-work-pick]')) {
       const type = button.dataset.workPick;
       const checked = type === '__ktpn' ? $('#workComplex').value === 'ktpn' : items.some(item => item.type === type);
@@ -1446,7 +1522,8 @@ async function viewEdit(role, id) {
   const hasData = it => Object.values(it.values || {}).some(x => String(x).trim()) || it.photos?.length;
 
   // Приборы: отмечаются сами по видам испытаний, пока человек не поменял выбор вручную
-  let allDevs = [], devAuto = !t.devices || !!t.devAuto;
+  // Приборы по умолчанию не выбраны: исполнитель отмечает их сам (ПСГИ-022, ПСГИ-023). Подбор по испытаниям — только по кнопке.
+  let allDevs = [], devAuto = false;
   const devSel = new Set(t.devices || []);
   const devBox = $('#devBox'), devHint = $('#devHint');
   const autoPick = () => devicesForTypes(allDevs, items.map(i => i.type).filter(Boolean)).map(devLabel);
@@ -1455,7 +1532,7 @@ async function viewEdit(role, id) {
     const names = [...new Set([...allDevs.map(devLabel), ...devSel])];
     devHint.innerHTML = !allDevs.length ? 'Приборов нет. Добавьте их в разделе «Приборы».'
       : devAuto ? 'Отмечены сами по выбранным испытаниям. Можно поменять.'
-      : 'Выбраны вручную. <button type="button" class="linkish" id="devReauto">Подобрать по испытаниям</button>';
+      : `${devSel.size ? 'Выбраны вручную.' : 'Необязательно: монтёр выберет приборы сам.'} <button type="button" class="linkish" id="devReauto">Подобрать по испытаниям</button>`;
     devBox.innerHTML = names.map(n => {
       const d = allDevs.find(x => devLabel(x) === n), [c, st] = d ? verState(d) : [];
       return `<label class="cl-row ${devSel.has(n) ? 'on' : ''}"><span class="cl-check"><input type="checkbox" data-dev="${esc(n)}" ${devSel.has(n) ? 'checked' : ''}><span>${esc(n)}
@@ -1470,7 +1547,7 @@ async function viewEdit(role, id) {
   };
   docsAll().then(all => { allDevs = all.filter(d => d.kind === 'device').sort((a, b) => a.name.localeCompare(b.name, 'ru')); drawDevs(); });
 
-  $('#addTest').onclick = () => { items.push({ type: '', values: {}, photos: [] }); drawTests(); };
+  if ($('#addTest')) $('#addTest').onclick = () => { items.push({ type: '', values: {}, photos: [] }); drawTests(); };
   $('#workComplex').onchange = () => {
     if ($('#workComplex').value !== 'ktpn') return;
     for (const type of KTPN_TYPES) if (!items.some(i => i.type === type)) items.push({ type, values: {}, photos: [] });
@@ -1685,7 +1762,7 @@ function viewTBGroups() {
 function bossStatus(t) {
   if (t.status === 'returned') return STATUS.returned;
   if (t.status === 'new') return ['Новая', 'st-new'];
-  if (t.status === 'sent') return t.outcome === 'notdone' ? ['Работа не выполнялась', 'st-not'] : ['Выполнено', 'st-sent'];
+  if (t.status === 'sent') return t.outcome === 'notdone' ? ['Работа не выполнялась', 'st-not'] : t.acceptedAt ? STATUS.accepted : ['На проверке', 'st-sent'];
   return ['В работе', 'st-draft'];
 }
 
@@ -1785,6 +1862,7 @@ function normText(sec, v, r) {
   return [...out].slice(0, 3).join('; ');
 }
 function paperHTML(t, it, k) {
+  if (!it.skip && WORK_TYPES[it.type]) autoConclusion(WORK_TYPES[it.type], it.values);
   const b = t.protocolBlank || blank(), wt = WORK_TYPES[it.type], v = protocolValues(t,it.values), r = wt.check(v);
   const N = typeof NORMS !== 'undefined' ? NORMS[wt.code] : null;
   // Пункт НД: по выбранному виду испытаний; если вид не выбран — оба документа
@@ -1819,6 +1897,7 @@ function paperHTML(t, it, k) {
     <p class="pc"><b>${esc(wt.title)}</b>${eq ? '<br>' + esc(eq) + (v.serial ? ', зав. № ' + esc(v.serial) : '') : ''}</p>
     <ol class="pp">
       <li>Место проведения испытаний: ${blankOr(v.place || t.address || t.object, '________')}</li>
+      ${v.item_object ? `<li>Объект испытаний: ${esc(v.item_object)}</li>` : ''}
       <li>${esc(b.p2)}</li>
       <li>${esc(b.p3)}</li>
       <li>Цель испытаний: ${v.mode ? esc(optText({options: MODES}, v.mode)) : '<span class="empty-set">не выбрана</span>'}.</li>
@@ -1834,8 +1913,8 @@ function paperHTML(t, it, k) {
     <h3 class="pc">Перечень применяемых средств измерения и испытательного оборудования</h3>
     <div class="ptbl"><table><tr><th>Наименование</th><th>Зав. №</th><th>Диапазон</th><th>Точность</th><th>Свидетельство №</th><th>Поверка (послед. / очередн.)</th></tr>
       ${devRows.map(x => `<tr>${x.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="6">Приборы не отмечены</td></tr>'}</table></div>
-    <h3 class="pc">Заключение</h3>
-    <p>${esc(eq ? eq + ': ' : '')}${v.conclusion ? esc(v.conclusion.toLowerCase().replace(/^./, c => c.toUpperCase())) : '<span class="empty-set">не указано</span>'}.</p>
+    ${wt.form.includes(CONCLUSION) ? `<h3 class="pc">Заключение</h3>
+    <p>${esc(eq ? eq + ': ' : '')}${v.conclusion ? esc(v.conclusion.toLowerCase().replace(/^./, c => c.toUpperCase())) : '<span class="empty-set">не указано</span>'}.</p>` : ''}
     ${reasons.length ? `<ol class="pr">${reasons.map(x => `<li>${esc(x.what)} (${esc(x.ref)}).${x.need ? ' Требуется: ' + esc(x.need) + '.' : ''}</li>`).join('')}</ol>` : ''}
     ${v.notes ? `<p>Замечания: ${esc(v.notes)}</p>` : ''}
     <div class="signs-block"><p><b>Испытания (измерения) производили:</b></p>
@@ -1914,6 +1993,7 @@ async function viewBossTask(id, kk) {
   else if (t.outcome === 'notdone') body = `<div class="banner warn">Работа не выполнялась. Причина: ${esc(t.reason)}</div>`;
   else {
     await loadPaperDevices();
+    syncConclusions(t);
     body = '';
     const mark = x => x.skip ? '— ' : x.values.conclusion ? (isFit(x.values) ? '✓ ' : '✗ ') : '';
     body = `<div class="chips no-print view-sw"><button class="chip ${bossView !== 'short' ? 'on' : ''}" data-view="paper">Как на бумаге</button><button class="chip ${bossView === 'short' ? 'on' : ''}" data-view="short">Кратко</button></div>` + (n > 1 ? `<div class="subtabs no-print">${t.items.map((x, j) => `<a href="#/b/task/${t.id}/${j}" class="${j === k ? 'active' : ''} ${x.skip ? '' : x.values.conclusion && !isFit(x.values) ? 'bad' : ''}">${mark(x)}${j + 1}. ${esc(typeName(x.type))}</a>`).join('')}</div>
@@ -1924,7 +2004,15 @@ async function viewBossTask(id, kk) {
       `<button class="btn no-print" onclick="window.print()">Печать или сохранить в PDF</button>`;
     if (n > 1) swipeNav = { prev: k > 0 ? `/b/task/${t.id}/${k - 1}` : null, next: k < n - 1 ? `/b/task/${t.id}/${k + 1}` : null };
   }
-  app.innerHTML = info + safetyTaskHTML(t) + body;
+  // Когда протоколы получены, инструктаж повторно не выводится (он был при выдаче задания) — ПСГИ-040.
+  // Сводка по всем видам работ: что сделано, вывод, «Не проводилось» — ПСГИ-038, ПСГИ-039.
+  const received = t.status === 'sent' || t.status === 'returned';
+  const summary = received && t.outcome !== 'notdone' ? `<section class="card work-summary no-print"><h3>Выполненные работы</h3><ol>${t.items.map((x, j) => {
+    const w = WORK_TYPES[x.type], res = x.skip ? `<b class="txt-warn">Не проводилось</b>${x.reason ? ' — ' + esc(x.reason) : ''}`
+      : w?.form.includes(CONCLUSION) ? (x.values.conclusion ? `<b class="${isFit(x.values) ? 'txt-ok' : 'txt-bad'}">${esc(x.values.conclusion)}</b>` : 'заключение не указано') : 'выполнено';
+    return `<li><a href="#/b/task/${t.id}/${j}">${esc(typeName(x.type))}</a>${x.values.item_object ? ` · ${esc(x.values.item_object)}` : ''}<br>${res}${x.values.notes ? `<br><small>Замечания: ${esc(x.values.notes)}</small>` : ''}</li>`;
+  }).join('')}</ol></section>` : '';
+  app.innerHTML = info + (received ? '' : safetyTaskHTML(t)) + summary + body;
   bindSafetyPrint(t);
   app.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { bossView = b.dataset.view; lsSet('bossView', bossView); router(); });
   $('#delBtn').onclick = () => deleteTask(t, '/b');
@@ -2216,7 +2304,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.24';
+const PSGI_SW_VERSION = '25.25';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 

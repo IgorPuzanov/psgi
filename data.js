@@ -59,7 +59,8 @@ const PROTO_SECTION = {
     { id: 'proto_no', label: 'Номер протокола', type: 'text', hint: 'Можно оставить пустым и вписать после регистрации протокола на базе.' },
     { id: 'proto_date', label: 'Дата испытаний', type: 'date' },
     { id: 'permit', label: '№ наряда-допуска или распоряжения', type: 'text' },
-    { id: 'place', label: 'Место проведения испытаний', type: 'text' },
+    { id: 'place', label: 'Место проведения испытаний', type: 'text', hint: 'Например: КНС-3, РУ-0,4 кВ, ячейка 5. У каждого испытания своё место.' },
+    { id: 'item_object', label: 'Объект этого испытания', type: 'text', hint: 'Например: двигатель насоса Н-2; кабель от ячейки 5 РУ-0,4 кВ до КТПН-12; трансформатор КТПН-12.' },
     { id: 'mode', label: 'Вид испытаний', type: 'select', options: MODES },
     { type: 'weather' },
     { id: 'temp_air', label: 'Температура воздуха', type: 'number', unit: '°C', signed: true, hint: 'Подставляется погода главного экрана. Уточни фактические условия на объекте; температуру обмотки измеряют отдельно.' },
@@ -70,7 +71,8 @@ const PROTO_SECTION = {
   ]
 };
 // Эти поля копируются из одного протокола заявки в другие (номер протокола — следующим номером)
-const SHARED_FIELDS = ['proto_date', 'permit', 'place', 'mode', 'temp_air', 'humidity', 'pressure'];
+// Место и объект у каждого испытания свои (журнал замечаний ПСГИ-010, ПСГИ-013), поэтому не переносятся.
+const SHARED_FIELDS = ['proto_date', 'permit', 'mode', 'temp_air', 'humidity', 'pressure'];
 
 // ===== Перечень испытаний по ПУЭ 7-го изд., гл. 1.8 (в том же порядке и с теми же названиями) =====
 const PUE = [
@@ -630,10 +632,8 @@ const MOTOR = {
           { id: 'st_r15', label: 'R15', type: 'number' }, { id: 'st_r60', label: 'R60', type: 'number' }
         ]},
         { type: 'calc', id: 'st_kabs', label: 'Коэффициент абсорбции статора' },
-        { type: 'row', label: 'Ротор, МОм', fields: [
-          { id: 'rt_r15', label: 'R15', type: 'number' }, { id: 'rt_r60', label: 'R60', type: 'number' }
-        ]},
-        { type: 'calc', id: 'rt_kabs', label: 'Коэффициент абсорбции ротора' }
+        // Для ротора нормируется только сопротивление изоляции (≥ 0,2 МОм); абсорбция убрана (ПСГИ-030).
+        { id: 'rt_r60', label: 'Ротор, R60, МОм', type: 'number', unit: 'МОм' }
       ]},
     { title: `3. ${M_ITEMS[2]}`, ref: 3, note: 'Время приложения напряжения — 1 минута.', fields: [
       { id: 'hv_u', label: 'Испытательное напряжение', type: 'number', unit: 'кВ' },
@@ -669,7 +669,6 @@ const MOTOR = {
     absCheck(r, 'st_kabs', stR15, stR60, kn);
     const rtR60 = num(v.rt_r60);
     if (rtR60 !== null) r.rt_r60 = rtR60 >= 0.2 ? ok('норма ≥ 0,2 МОм') : bad('ниже 0,2 МОм', WET + ', загрязнение колец и щёточного аппарата', 'очистка, сушка изоляции ротора');
-    absCheck(r, 'rt_kabs', num(v.rt_r15), rtR60, null);
     // Можно ли включать без сушки
     const fails = ['st_r60', 'st_kabs'].filter(k => r[k]?.ok === false);
     if (fails.length) r.m_dry = { value: 'Требуется сушка', ...bad('изоляция статора ниже нормы', WET, DRY) };
@@ -772,8 +771,10 @@ const GROUNDING = {
     (Array.isArray(v.loop) ? v.loop : []).forEach((row, i) => {
       const z = num(row.z), In = num(row.in), K = TRIP_K[row.ch];
       if (In && K) r[`loop|${i}|ireq`] = info(fmt(K * In, 0), `${K} × ${In} А`);
-      const ik = num(row.ikm) || (z ? 220 / z : null);
-      if (!ik) return;
+      // Явно введённый измеренный ток (в том числе 0 А) важнее расчёта по Z; пустое поле — считаем по Z.
+      const measured = num(row.ikm);
+      const ik = measured !== null ? measured : (z > 0 ? 220 / z : null);
+      if (ik === null) return;
       if (In && K) r[`loop|${i}|ik`] = ik >= K * In ? { value: fmt(ik, 0), ...ok(`≥ ${K}·Iн = ${K * In} А, отключит`) }
         : { value: fmt(ik, 0), ...bad(`${[row.panel, row.qf].filter(Boolean).join(' ') ? [row.panel, row.qf].filter(Boolean).join(' ') + ': ' : ''}Iкз ${fmt(ik, 0)} А меньше ${K}·Iн = ${K * In} А`,
           'большое сопротивление петли: длинная или тонкая линия, плохие контакты', 'подтянуть контакты, увеличить сечение или поставить автомат с меньшим номиналом или характеристикой B') };
@@ -885,9 +886,15 @@ const CABLE = {
     const hvU = num(v.hv_u) ?? n?.hv ?? null;
     for (const [pre, id, U] of [['il15', 'asym15', 15], ['il35', 'asym35', 35], ['ilt', 'asymt', hvU]]) {
       const xs = phases(v, pre);
-      if (!allNum(xs)) continue;
-      const k = Math.max(...xs) / Math.min(...xs);
+      if (!xs.every(x => x !== null && x >= 0)) continue;
       const atTest = n?.leak && U && Math.abs(U - n.leak[0]) / n.leak[0] <= 0.05;
+      // Ток 0 мкА в одной из фаз: коэффициент не считается (деление на ноль). Объясняем, а при испытательном напряжении это несоответствие.
+      if (Math.min(...xs) <= 0) {
+        r[id] = atTest ? { value: 'не рассчитан', ...bad('ток утечки 0 мкА в одной из фаз — коэффициент асимметрии не рассчитать', 'ошибка подключения или измерения', 'проверить подключение прибора и повторить измерение') }
+          : info('не рассчитан', 'в одной из фаз ток 0 мкА — деление на ноль');
+        continue;
+      }
+      const k = Math.max(...xs) / Math.min(...xs);
       if (atTest) {
         r[id] = k <= n.leak[2] ? { value: fmt(k), ...ok(`норма ≤ ${n.leak[2]}`) }
           : { value: fmt(k), ...bad(`асимметрия ${fmt(k)}, норма ≤ ${n.leak[2]}`, 'местный дефект изоляции одной из жил, увлажнение муфты', 'найти дефект, продлить испытание до 15 мин, при росте тока — ремонт') };

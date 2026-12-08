@@ -20,13 +20,11 @@ function updateDailyNotes(change){
 
 async function bindDailyNotes(panel){
   const today=workplaceDay();
-  const templates=['Выдать задания','Провести инструктаж','Проверить комплект приборов','Проверить наряд-допуск','Просмотреть графики'];
   panel.innerHTML=`<form id="dailyNoteForm">
       <div class="daily-heading"><h2>Ежедневник</h2>
         <input type="date" name="day" aria-label="Дата ежедневника" value="${today}" required></div>
-      <label class="field daily-task-field"><span class="lbl">Что сделать</span><textarea name="text" rows="2" maxlength="1000" required placeholder="Запиши или надиктуй задачу"></textarea></label>
-      <div class="daily-actions"><button class="btn accent small" type="submit">Добавить</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button>
-      <details><summary>Типовые задачи</summary><div>${templates.map(title=>`<button class="btn ghost small" type="button" data-daily-template="${title}">${title}</button>`).join('')}</div></details></div>
+      <label class="field daily-task-field"><span class="lbl">Что сделать</span><textarea name="text" rows="2" maxlength="1000" required placeholder="Запиши задачу"></textarea></label>
+      <div class="daily-actions"><button class="btn accent small" type="submit">Добавить</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button></div>
     </form>
     <p class="meta" id="dailyStatus" role="status"></p><div id="dailyList"></div>`;
   const form=panel.querySelector('form'),list=panel.querySelector('#dailyList'),status=panel.querySelector('#dailyStatus');
@@ -35,8 +33,9 @@ async function bindDailyNotes(panel){
   let notes=[],editing=null,deleted=null;
   const rows=entries=>`<ul class="daily-list">${entries.map(note=>`<li><label>
     <input type="checkbox" data-daily-check="${esc(note.id)}" ${note.done?'checked':''}>
-    <span>${esc(note.text)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}</span></label>
+    <span>${esc(note.text)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
     <div class="daily-row-actions">
+      <button class="daily-icon daily-move" data-daily-move="${esc(note.id)}" type="button" aria-label="Перенести на другую дату" title="Перенести на другую дату">⇥</button>
       <button class="daily-icon" data-daily-edit="${esc(note.id)}" type="button" aria-label="Изменить задачу" title="Изменить задачу">${icon('edit')}</button>
       <button class="daily-icon daily-trash" data-daily-delete="${esc(note.id)}" type="button" aria-label="Удалить задачу" title="Удалить задачу">${icon('trash')}</button>
     </div></li>`).join('')}</ul>`;
@@ -59,8 +58,14 @@ async function bindDailyNotes(panel){
   panel.onclick=async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {dailyTemplate,dailyEdit,dailyDelete,dailyUndo}=button.dataset;
-    if(dailyTemplate){text.value=dailyTemplate;text.focus();button.closest('details').open=false;}
+    const {dailyEdit,dailyDelete,dailyUndo,dailyMove}=button.dataset;
+    // Перенос задачи: выбираем новую дату, текст и отметка сохраняются, в истории — откуда перенесена.
+    if(dailyMove){
+      const note=notes.find(entry=>entry.id===dailyMove);if(!note)return;
+      const picker=document.createElement('input');picker.type='date';picker.className='daily-move-date';picker.value=note.day;picker.dataset.dailyMovedate=note.id;picker.setAttribute('aria-label','Новая дата задачи');
+      button.replaceWith(picker);picker.focus();try{picker.showPicker();}catch{}
+      return;
+    }
     if(dailyEdit){
       const note=notes.find(entry=>entry.id===dailyEdit);
       if(!note)return;
@@ -96,6 +101,12 @@ async function bindDailyNotes(panel){
     }
   };
   list.onchange=async event=>{
+    const movedId=event.target.dataset.dailyMovedate;
+    if(movedId){
+      const to=event.target.value;if(!to)return;
+      await save(current=>current.map(note=>note.id===movedId&&note.day!==to?{...note,day:to,moved:[...(note.moved||[]),{from:note.day,to,at:Date.now()}]}:note),`Задача перенесена на ${fmtDate(to)}.`);
+      return;
+    }
     const checkbox=event.target,id=checkbox.dataset.dailyCheck;
     if(!id)return;
     const done=checkbox.checked;checkbox.disabled=true;

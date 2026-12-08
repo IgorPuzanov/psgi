@@ -81,6 +81,19 @@ for (const wt of Object.values(WORK_TYPES)) {
 WORK_TYPES.thermal={code:'',short:'Тепловизионный контроль',title:'Тепловизионный контроль электрооборудования',deviceRoles:['thermal'],briefing:COMMON_BRIEFING,potee:POTEE_COMMON,
   steps:[{title:'Контроль по методике',text:'Укажи оборудование, нагрузку, условия осмотра, результат, номер автомата или узла и приложи термограммы. Оценка — по применимой методике.'}],
   form:[PROTO_SECTION,ASSET_SECTION,{title:'Условия контроля',fields:[{id:'thermal_load',label:'Нагрузка во время контроля',type:'text'},{id:'thermal_method',label:'Методика контроля',type:'text'}]},THERMAL_SECTION,CONCLUSION],check:()=>({})};
+// ТВК: тип точки, три фазы на каждый узел (у трансформатора — отдельные строки ВН и НН), без поля «Заключение»
+// (журнал замечаний ПСГИ-044…046). Старые записи (один узел, одна температура) показываются отдельным разделом.
+const THERMAL_POINTS={title:'Тепловизионный контроль',fields:[
+  THERMAL_SECTION.fields.find(f=>f.id==='thermal_result'),
+  {id:'thermal_nodes',label:'Узлы и температуры по фазам',type:'table',add:'+ Добавить узел',cols:[
+    {id:'kind',label:'Тип точки',type:'select',options:['Автомат','Трансформатор — сторона ВН','Трансформатор — сторона НН','Рубильник / разъединитель','Шина, болтовой контакт','Кабельный наконечник','Предохранитель','Другое']},
+    {id:'name',label:'Обозначение',type:'text'},
+    {id:'a',label:'Фаза A, °C',type:'number'},{id:'b',label:'Фаза B, °C',type:'number'},{id:'c',label:'Фаза C, °C',type:'number'}]},
+  THERMAL_SECTION.fields.find(f=>f.id==='thermal_reference'),
+  THERMAL_SECTION.fields.find(f=>f.id==='thermal_comment')]};
+const legacyThermalPoint={title:'Сохранённый замер (прежняя форма)',show:v=>['thermal_breaker','thermal_temp'].some(id=>String(v[id]||'').trim()),fields:THERMAL_SECTION.fields.filter(f=>['thermal_breaker','thermal_temp'].includes(f.id))};
+WORK_TYPES.thermal.form=WORK_TYPES.thermal.form.filter(s=>s!==CONCLUSION).map(s=>s===THERMAL_SECTION?THERMAL_POINTS:s);
+WORK_TYPES.thermal.form.splice(WORK_TYPES.thermal.form.indexOf(THERMAL_POINTS)+1,0,legacyThermalPoint);
 DEV_ROLES.push(['thermal','Тепловизионный контроль']); DEV_ROLE_SHORT.thermal='Тепловизионный контроль';
 const inspectionBasis={title:'Основание освидетельствования',show:v=>v.mode==='T',fields:[{id:'norm_basis',label:'Применимые нормы по программе работ',type:'select',required:true,options:[{v:'P',t:'ПУЭ'},{v:'M',t:'РД 34.45-51.300-97'}]}]};
 for (const wt of Object.values(WORK_TYPES)) wt.form.splice(1,0,inspectionBasis);
@@ -229,3 +242,7 @@ async function showOfflineReadiness() {
   }catch{status.textContent='Браузер не дал проверить автономное сохранение. Открой приложение при наличии сети.';}
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!location.hash||location.hash==='#/')showOfflineReadiness();});
+
+// Голосовой ввод убран из рабочих форм (журнал замечаний ПСГИ-026). Код распознавания выше сохранён,
+// но кнопки микрофона больше не добавляются.
+voiceButton=function(){ $('#voiceInput')?.remove(); document.querySelectorAll('.voice-mic,.voice-status').forEach(x=>x.remove()); };

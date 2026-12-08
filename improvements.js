@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_RELEASE = 'psgi-2026-12-07-v25.24';
+const APP_RELEASE = 'psgi-2026-12-08-v25.25';
 const RELEASE_NOTES = [
   'Телефоны и инструкции по охране труда доступны с главной и из раздела «Информация».',
   'В заявке начальника можно выбрать инструкции, посмотреть общий черновик и распечатать его после сохранения.',
@@ -41,7 +41,8 @@ const managerReadKey = () => `psgiManagerRead:${currentRole()}:${me() || 'manage
 const managerUnread = docs => { const read = new Set(jget(managerReadKey(), [])); return managerEvents(docs).filter(e => !read.has(e.id)).length; };
 async function markManagerRead() { lsSet(managerReadKey(), JSON.stringify(managerEvents(await docsAll()).map(e => e.id))); }
 const registrationNumbers = t => t.items.filter(i => !i.skip).map(i => String(i.values.proto_no || '').trim()).join('|');
-const needsRegistration = t => t.status === 'sent' && t.outcome !== 'notdone' && t.items.some(i => !i.skip) && (t.items.some(i => !i.skip && !String(i.values.proto_no || '').trim()) || t.registrationShared !== registrationNumbers(t));
+// Напоминание держится, только пока не вписан номер хотя бы одного протокола; после ввода всех номеров исчезает (ПСГИ-042).
+const needsRegistration = t => t.status === 'sent' && t.outcome !== 'notdone' && t.items.some(i => !i.skip && !String(i.values.proto_no || '').trim());
 const assetHistoryTime = item => new Date(item.date || 0).getTime() || item.recordedAt || 0;
 const latestAssetTest = asset => (asset.history || []).slice().sort((a, b) => assetHistoryTime(b) - assetHistoryTime(a) || b.recordedAt - a.recordedAt)[0];
 
@@ -130,10 +131,10 @@ function roleTiles(role) {
 }
 function viewMore(role) {
   header('Разделы', `/${role}`);
-  app.innerHTML = `<h2>Рабочие разделы</h2><div class="tiles">${tile(`#/${role}/chat`, 'people', 'Внутренний чат')}</div><div id="workspaceCatalog"></div><div class="quick-directories tiles">${tile(`#/${role}/phones`, 'phone', 'Телефонный справочник')}${tile(`#/${role}/instructions`, 'book', 'Инструкции')}</div>${roleTiles(role)}<div class="tiles">${tile(`#/${role}/people`, 'people', 'Сотрудники')}${tile(`#/${role}/docs/info`, 'info', 'Информация для ознакомления')}${tile(`#/${role}/docs/permit`, 'permit', 'Наряды')}${tile('#/e/tb', 'book', 'Техника безопасности')}${tile('#/e/new','clipboard','Новая заявка')}${tile('#/e','permit','Мои задания')}${tile(`#/${role}/archive`,'permit','Архив')}</div>
-    <details class="card mt"><summary>Данные прежней версии на этом устройстве</summary>
+  app.innerHTML = `<h2>Рабочие разделы</h2><div class="tiles">${tile(`#/${role}/chat`, 'people', 'Внутренний чат')}</div><div id="workspaceCatalog"></div><div class="quick-directories tiles">${tile(`#/${role}/phones`, 'phone', 'Телефонный справочник')}${tile(`#/${role}/instructions`, 'book', 'Инструкции')}</div>${roleTiles(role)}<div class="tiles">${tile(`#/${role}/people`, 'people', 'Сотрудники')}${tile(`#/${role}/docs/info`, 'info', 'Информация для ознакомления')}${tile(`#/${role}/docs/permit`, 'permit', 'Наряды')}${tile('#/e/tb', 'book', 'Техника безопасности')}${isManager(role) ? tile('#/b/new','clipboard','Выдать задание') + tile('#/b','permit','Журнал заявок') : tile('#/e/new','clipboard','Новая заявка') + tile('#/e','permit','Мои задания')}${tile(`#/${role}/archive`,'permit','Архив')}</div>
+    ${role === 'e' ? '' : `<details class="card mt"><summary>Данные прежней версии на этом устройстве</summary>
       <p class="meta">Локальные заявки и журналы хранятся отдельно от рабочего аккаунта.</p><div class="actions">
-      <a class="btn ghost small" href="#/e">Электромонтёр</a><a class="btn ghost small" href="#/m">Мастер</a><a class="btn ghost small" href="#/b">Начальник</a></div></details>`;
+      <a class="btn ghost small" href="#/e">Электромонтёр</a><a class="btn ghost small" href="#/m">Мастер</a><a class="btn ghost small" href="#/b">Начальник</a></div></details>`}`;
   populateWorkspaceCatalog(role);
 }
 function viewRegisters(role, kind) {
@@ -309,7 +310,8 @@ async function exportBackup() {
 }
 async function importBackup(file) {
   if (file.size > 150 * 1024 ** 2) throw new Error('Копия больше 150 МБ');
-  const backup = JSON.parse(await file.text());
+  let backup;
+  try { backup = JSON.parse(await file.text()); } catch { throw new Error('Файл повреждён или это не резервная копия ПСГИ. Текущие данные не изменены.'); }
   if (backup.format !== 'psgi-backup' || backup.version !== 1 || !Array.isArray(backup.tasks) || !Array.isArray(backup.docs) || !backup.settings || typeof backup.settings !== 'object') throw new Error('Файл не является резервной копией ПСГИ');
   if (!backup.tasks.every(t => t && typeof t.id === 'string' && Array.isArray(t.items) && t.items.every(i => WORK_TYPES[i.type] && i.values && typeof i.values === 'object')) || !backup.docs.every(d => d && typeof d.id === 'string' && typeof d.kind === 'string')) throw new Error('В файле повреждены записи');
   if (!confirm(`Добавить ${backup.tasks.length} заявок и ${backup.docs.length} документов? Записи с совпадающими идентификаторами будут заменены. Сначала сохрани текущую резервную копию.`)) return;
@@ -339,7 +341,19 @@ function viewBackup(role) {
 
 function viewReleases(role) {
   header('Что нового в ПСГИ', `/${role}/more`);
-  app.innerHTML = `<div class="card"><p class="meta">07.12.2026</p><h2>ПСГИ · 25.24</h2><ul>
+  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.25</h2><ul>
+    <li>Если есть значения вне нормы, заключение всегда «Не годна» — в карточке, у начальника, на бумаге и в PDF.</li>
+    <li>Явно введённый ток КЗ 0 А больше не заменяется расчётным.</li>
+    <li>После сдачи заявка «На проверке»; начальник нажимает «Принять работу». Пока не принято, монтёр может исправить результаты.</li>
+    <li>Протокол без измерений не сдаётся: заполните или отметьте «не выполнялось». Пропущенные поля называются.</li>
+    <li>Ежедневник: перенос задачи на другую дату, «Типовые задачи» убраны.</li>
+    <li>Выбор работ не сжимается, убраны «Комплекс КТПН», «Техосвидетельствование» и кнопка «Добавить испытание».</li>
+    <li>У каждого испытания своё место и объект; дата и погода берутся из задания.</li>
+    <li>Приборы не отмечаются сами — исполнитель выбирает их.</li>
+    <li>Тепловизионный контроль: тип точки и три фазы, без заключения.</li>
+    <li>Убраны голосовой ввод и перетаскивание карточек; кнопка «Завершить» стоит в конце формы.</li>
+    <li>У начальника: карточка выданных заданий на главной и сводка выполненных работ в заявке.</li></ul>
+    <p class="meta">07.12.2026 · 25.24</p><ul>
     <li>Вход по табельному номеру пока выключен. Вверху экрана переключатель «Монтёр / Начальник»: он открывает нужный рабочий стол.</li></ul>
     <p class="meta">06.12.2026 · 25.23</p><ul>
     <li>Вход по табельному номеру и паролю. При первом входе сотрудник сам придумывает пароль.</li>
@@ -398,6 +412,7 @@ function voiceButton() {
   };
 }
 
+const SWIPE_GESTURE = false;
 function makeSwipeDelete(card, onDelete, editHref) {
   if (card.closest('.swipe-row')) return;
   const wrap = document.createElement('div'); wrap.className = 'swipe-row';
@@ -406,13 +421,14 @@ function makeSwipeDelete(card, onDelete, editHref) {
   if(editHref){const edit=document.createElement('a');edit.className='swipe-edit';edit.href=editHref;edit.setAttribute('aria-label','Изменить заявку');edit.innerHTML=icon('edit')+'<span>Изменить</span>';actions.append(edit);}
   const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'swipe-delete'; remove.setAttribute('aria-label', 'Удалить заявку'); remove.innerHTML = icon('trash')+'<span>Удалить</span>'; actions.append(remove);
   wrap.style.setProperty('--swipe-reveal',editHref?'126px':'68px');
-  const more = document.createElement('button'); more.type = 'button'; more.className = 'swipe-menu'; more.textContent = '⋯'; more.setAttribute('aria-label', 'Действия с заявкой'); more.setAttribute('aria-expanded','false'); wrap.append(more);
+  const more = document.createElement('button'); more.type = 'button'; more.className = 'swipe-menu'; more.innerHTML = icon('edit'); more.setAttribute('aria-label', 'Действия с заявкой'); more.setAttribute('aria-expanded','false'); wrap.append(more);
   const show = open => { wrap.classList.toggle('revealed', open); actions.inert=!open;actions.setAttribute('aria-hidden',String(!open));more.setAttribute('aria-expanded',String(open)); };
   show(false);
   more.onclick = e => { e.preventDefault(); show(!wrap.classList.contains('revealed')); };
   remove.onclick = e => { e.preventDefault(); onDelete(); };
   let start;
-  card.addEventListener('pointerdown', e => { if (e.target.closest('input,button,select,textarea')) return; start = { x: e.clientX, y: e.clientY, at: Date.now(), moved: false }; });
+  // Перетаскивание (смахивание) карточки отключено; действия открываются кнопкой с карандашом (ПСГИ-048).
+  card.addEventListener('pointerdown', e => { if (!SWIPE_GESTURE || e.target.closest('input,button,select,textarea')) return; start = { x: e.clientX, y: e.clientY, at: Date.now(), moved: false }; });
   card.addEventListener('pointermove', e => { if (!start) return; const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.abs(dy) > 35 && Math.abs(dy) > Math.abs(dx)) { start = null; return; } if (Math.abs(dx) > Math.abs(dy) * 1.5 && (Math.abs(dx)>70 || Date.now()-start.at>180&&Math.abs(dx)>45)) { start.moved=true;show(dx<0); } });
   card.addEventListener('pointerup', () => { if (start && !start.moved) start = null; });
   card.addEventListener('pointercancel', () => { start = null; });
@@ -426,16 +442,22 @@ async function enhanceTask(role, id) {
   app.querySelectorAll('[data-share]').forEach(button => button.remove());
   if (!app.querySelector('.task-extras')) {
     const box = document.createElement('div'); box.className = 'task-extras no-print';
-    box.innerHTML = `${task.returnComments?.length ? `<div class="card return-comments"><h3>Замечания к доработке</h3>${task.returnComments.map(c => `<p><b>${fmtDT(c.at)} · ${esc(c.by || 'Руководитель')}</b><br>${esc(c.text)}</p>`).join('')}</div>` : ''}${isManager(role) && task.status === 'sent' && !task.archived ? '<button class="btn ghost mt" data-return>Вернуть на доработку с комментарием</button>' : ''}${needsRegistration(task) ? '<div class="banner warn mt">Напоминание: внесите номера всех протоколов и передайте PDF после регистрации.</div>' : ''}<button class="btn ghost mt" data-share-pdf>Скачать / отправить PDF</button><p class="hint">Выгружается PDF с измерениями, приборами, замечаниями и фотографиями.</p>`;
+    box.innerHTML = `${task.returnComments?.length ? `<div class="card return-comments"><h3>Замечания к доработке</h3>${task.returnComments.map(c => `<p><b>${fmtDT(c.at)} · ${esc(c.by || 'Руководитель')}</b><br>${esc(c.text)}</p>`).join('')}</div>` : ''}${isManager(role) && task.status === 'sent' && !task.archived ? `${task.outcome !== 'notdone' ? (task.acceptedAt ? `<p class="banner ok mt">Принято ${fmtDT(task.acceptedAt)}${task.acceptedBy ? ' · ' + esc(task.acceptedBy) : ''}</p>` : '<button class="btn accent mt" data-accept>Принять работу</button>') : ''}<button class="btn ghost mt" data-return>Вернуть на доработку с комментарием</button>` : ''}${needsRegistration(task) ? '<div class="banner warn mt">Напоминание: внесите номера всех протоколов и передайте PDF после регистрации.</div>' : ''}<button class="btn ghost mt" data-share-pdf>Скачать / отправить PDF</button><p class="hint">Выгружается PDF с измерениями, приборами, замечаниями и фотографиями.</p>`;
     app.prepend(box);
     box.querySelector('[data-share-pdf]').onclick = async () => { const current = await dbGet(id); if (current) shareProtocol(current); };
+    const acc = box.querySelector('[data-accept]');
+    if (acc) acc.onclick = async () => {
+      const current = await dbGet(id); if (!current || current.status !== 'sent') return;
+      current.acceptedAt = Date.now(); current.acceptedBy = me() || (role === 'm' ? 'Мастер' : 'Начальник');
+      await dbPut(current); toast('Работа принята'); router();
+    };
     const ret = box.querySelector('[data-return]');
     if (ret) ret.onclick = async () => {
       const comment = await askText('Вернуть на доработку', 'Укажи номер протокола, раздел и что нужно поправить.', '', 'Что и где исправить');
       if (!comment?.trim()) return;
       const current = await dbGet(id); if (!current || current.status !== 'sent') return;
       current.returnComments = [...(current.returnComments || []), { text: comment.trim(), by: me() || (role === 'm' ? 'Мастер' : 'Начальник'), role, at: Date.now() }];
-      current.status = 'returned'; current.archived = false; current.registrationShared = ''; current.returnedAt = Date.now();
+      current.status = 'returned'; current.acceptedAt = null; current.archived = false; current.registrationShared = ''; current.returnedAt = Date.now();
       await dbPut(current); toast('Заявка возвращена на доработку'); router();
     };
   }
