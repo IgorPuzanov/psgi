@@ -468,3 +468,32 @@ async function addPresetDevices() {
   }
   return { added, fixed };
 }
+
+// ---------- Карта: маршрут в Яндекс.Картах (25.35) ----------
+// Начало маршрута пустое — Яндекс.Карты сами берут «Моё местоположение», как навигатор.
+function routeTo(lat, lon, text) {
+  const ok = [lat, lon].every(v => v !== '' && v != null && Number.isFinite(+v));
+  const dest = ok ? `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` : String(text || '').trim();
+  return dest ? 'https://yandex.ru/maps/?rtext=~' + encodeURIComponent(dest) + '&rtt=auto' : 'https://yandex.ru/maps/';
+}
+// Куда ехать по заявке: координаты заявки, иначе координаты места работ, иначе объект и адрес текстом.
+function taskRouteUrl(t) {
+  if (t.location && Number.isFinite(+t.location.latitude)) return routeTo(t.location.latitude, t.location.longitude);
+  const site = t.siteId && kusty().find(s => s.id === t.siteId);
+  if (site && site.lat !== '' && site.lon !== '' && Number.isFinite(+site.lat)) return routeTo(site.lat, site.lon);
+  return routeTo('', '', [site?.name, t.object, t.address].filter(Boolean).join(', '));
+}
+function viewRoute(role) {
+  header('Карта', '/' + (role === 'h' ? '' : role));
+  const places = kusty();
+  app.innerHTML = `<section class="card route-card"><h2>Куда едем</h2>
+    <p class="route-from">${icon('pin')} Откуда: <b>моё местоположение</b></p>
+    <label class="field"><span class="lbl">Куда</span><input id="routeTo" list="routePlaces" placeholder="Куст, КНС, подстанция или адрес" autocomplete="off"></label>
+    <datalist id="routePlaces">${places.map(s => `<option value="${esc(s.name)}">${esc(s.field || '')}</option>`).join('')}</datalist>
+    <a class="btn accent" id="routeGo" href="https://yandex.ru/maps/" target="_blank" rel="noopener">Проложить маршрут</a>
+    <p class="hint">Откроются Яндекс.Карты: маршрут от вас до выбранного места, дальше — как в навигаторе.</p></section>
+    ${places.length ? `<section class="card"><h3>Места работ</h3><div class="route-list">${places.map(s => `<a class="route-item" href="${esc(routeTo(s.lat, s.lon, s.name + (s.field ? ', ' + s.field : '')))}" target="_blank" rel="noopener"><span><b>${esc(s.name)}</b>${s.field ? `<small>${esc(s.field)}</small>` : ''}</span><span class="route-go">Маршрут ›</span></a>`).join('')}</div></section>` : ''}`;
+  const input = $('#routeTo'), go = $('#routeGo');
+  const update = () => { const v = input.value.trim(); const s = places.find(p => p.name === v); go.href = s ? routeTo(s.lat, s.lon, s.name) : routeTo('', '', v); };
+  input.oninput = update; update();
+}
