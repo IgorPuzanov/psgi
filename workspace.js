@@ -386,6 +386,21 @@ async function populateHomeWorkspace(hello) {
     reminder.innerHTML=`<div class="section-label"><h3>Графики на устройстве</h3><a href="#/h/local-schedules">Открыть графики</a></div>${scheduleReminderHTML(items,workplaceDay())}`;
     panel.append(reminder);
   }).catch(()=>{});
+  // Карточка выданных заданий на главной начальника: выдано, в работе, на проверке, принято (ПСГИ-041).
+  dbAll().then(tasks=>{
+    if(!panel.isConnected)return;
+    const active=tasks.filter(t=>!t.archived);
+    const stage=t=>t.status==='sent'?(t.outcome==='notdone'?'notdone':t.acceptedAt?'accepted':'review'):t.status==='new'?'issued':t.status==='returned'?'returned':'work';
+    const names={issued:'Выдано',work:'В работе',returned:'На доработке',review:'На проверке',accepted:'Принято',notdone:'Не выполнено'};
+    const counts=Object.keys(names).map(k=>[k,active.filter(t=>stage(t)===k).length]).filter(([,n])=>n);
+    if(!counts.length)return;
+    const list=active.filter(t=>['review','work','issued','returned'].includes(stage(t))).sort((a,b)=>(b.sentAt||b.createdAt||0)-(a.sentAt||a.createdAt||0)).slice(0,5);
+    const card=document.createElement('section');card.className='card boss-tasks';
+    card.innerHTML=`<div class="section-label"><h3>Выданные задания</h3><a href="#/b">Все заявки</a></div>
+      <p class="boss-task-counts">${counts.map(([k,n])=>`<span class="chip">${names[k]}: <b>${n}</b></span>`).join(' ')}</p>
+      ${list.map(t=>`<a class="reminder-link" href="#/b/task/${t.id}"><b>${esc(t.number||'')} · ${esc(t.object||'')}</b><small>${names[stage(t)]}${t.date?' · '+fmtDate(t.date):''}</small></a>`).join('')}`;
+    panel.prepend(card);
+  }).catch(()=>{});
   if(user){
     const key='workspaceGreeting:'+user.id;
     const label=lsGet(key);

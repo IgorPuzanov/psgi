@@ -24,7 +24,7 @@ async function createSite() {
   const sites=kusty(),existing=sites.find(s=>s.name.trim().toLocaleLowerCase()===name.toLocaleLowerCase());if(existing)return existing;
   const site={id:'site-'+crypto.randomUUID(),name,field:'',lat:null,lon:null,note:'',tests:{},log:[]};sites.push(site);saveKusty(sites);return site;
 }
-function taskSiteOptions(selected='') {return '<option value="">— выбери куст / подстанцию —</option>'+kusty().map(site=>`<option value="${esc(site.id)}" ${site.id===selected?'selected':''}>${esc(site.name)}${site.field?' · '+esc(site.field):''}</option>`).join('');}
+function taskSiteOptions(selected='') {return '<option value="">— выбери место работ —</option>'+kusty().map(site=>`<option value="${esc(site.id)}" ${site.id===selected?'selected':''}>${esc(site.name)}${site.field?' · '+esc(site.field):''}</option>`).join('');}
 
 // The OPN form keeps its old keys so previous reports remain readable.
 const opnAssetSection={title:'Место установки ОПН',fields:[ASSET_SECTION.fields.find(f=>f.id==='kust_id')]};
@@ -48,7 +48,11 @@ enhancePage=async function(role,parts) {
     const summary=app.querySelector('.task-summary');if(!summary)return;
     const panel=document.createElement('section');panel.className='task-location no-print';
     const canEdit=isManager(role)||canManageWorkerTask(task,me());
-    panel.innerHTML=`<p class="meta">Общая точка заявки: ${positionHTML(task.location?.latitude,task.location?.longitude,task.location?.accuracy)||'ещё не привязана'}</p>${canEdit?`<label class="field"><span class="lbl">Куст / подстанция для всех испытаний</span><select data-task-site>${taskSiteOptions(task.siteId)}</select></label><div class="actions"><button type="button" class="btn ghost small" data-site-add>Новый куст / подстанция</button><button type="button" class="btn accent small" data-task-position>Где я нахожусь?</button></div><p class="hint" data-position-status>Координаты заявки наследуют все испытания комплекса.</p>`:''}`;
+    // Координаты заявки, а если их нет — координаты выбранного места (аудит 25.24, P1: показать источник).
+    const site=task.siteId&&kusty().find(s=>s.id===task.siteId),siteHas=site&&Number.isFinite(+site.lat)&&Number.isFinite(+site.lon)&&site.lat!==''&&site.lon!=='';
+    const own=positionHTML(task.location?.latitude,task.location?.longitude,task.location?.accuracy);
+    const where=own?own+' <small>(определено для заявки)</small>':siteHas?positionHTML(+site.lat,+site.lon)+` <small>(из места «${esc(site.name)}»)</small>`:'ещё не привязана';
+    panel.innerHTML=`<p class="meta">Общая точка заявки: ${where}</p>${canEdit?`<label class="field"><span class="lbl">Место работ для всех испытаний (куст, КНС, РУ, подстанция)</span><select data-task-site>${taskSiteOptions(task.siteId)}</select></label><div class="actions"><button type="button" class="btn ghost small" data-site-add>Новое место</button><button type="button" class="btn accent small" data-task-position>Где я нахожусь?</button></div><p class="hint" data-position-status>Координаты заявки наследуют все испытания комплекса.</p>`:''}`;
     const actions=summary.querySelector('.actions');if(actions)actions.before(panel);else summary.append(panel);
     if(!canEdit)return;
     const select=panel.querySelector('[data-task-site]');
@@ -61,6 +65,6 @@ enhancePage=async function(role,parts) {
     };
     app.querySelectorAll('[data-geolocate]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await bindTaskPosition(task.id);await router();toast('Общие координаты сохранены');}catch(error){toast(error.message);button.disabled=false;}});
     const siteField=app.querySelector('[data-f="kust_id"]');
-    if(siteField&&!app.querySelector('[data-inline-site]')){const add=document.createElement('button');add.type='button';add.className='btn ghost small';add.dataset.inlineSite='1';add.textContent='+ Новый куст / подстанция';siteField.closest('.field')?.after(add);add.onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};}
+    if(siteField&&!app.querySelector('[data-inline-site]')){const add=document.createElement('button');add.type='button';add.className='btn ghost small';add.dataset.inlineSite='1';add.textContent='+ Новое место';siteField.closest('.field')?.after(add);add.onclick=async()=>{const site=await createSite();if(site)await setSite(site.id);};}
   }
 };

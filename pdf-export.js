@@ -4,6 +4,7 @@
 let pdfFontBytes;
 const pdfSafeName = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, '_').slice(0, 60);
 async function buildProtocolPDF(t) {
+  if (typeof syncConclusions === 'function') syncConclusions(t);
   if (!globalThis.PDFLib || !globalThis.fontkit) throw new Error('Не загрузились средства создания PDF. Обновите приложение при наличии сети.');
   if (!pdfFontBytes) {
     const res = await fetch('vendor/NotoSans-Regular.ttf');
@@ -69,6 +70,7 @@ async function buildProtocolPDF(t) {
     row('Заявка', t.number); row('Объект', t.object); row('Адрес', t.address);
     row('Оборудование', t.equipment); row('Наряд-допуск / распоряжение', permitOf(t));
     row('Место испытаний', v.place || t.address || t.object);
+    if (v.item_object) row('Объект испытаний', v.item_object);
     row('Вид испытаний', v.mode ? optText({ options: MODES }, v.mode) : 'не указан');
     row('Климатические условия', [v.temp_air !== '' && v.temp_air != null ? `${v.temp_air} °C` : '', v.humidity ? `${v.humidity} %` : '', v.pressure ? `${v.pressure} мм рт. ст.` : ''].filter(Boolean).join('; '));
     row('Методика', b.methods?.[wt.code] || 'не указана');
