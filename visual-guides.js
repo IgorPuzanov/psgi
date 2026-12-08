@@ -14,7 +14,7 @@ function guideSections(wt){return wt.form.map((section,index)=>({section,index})
 async function viewVisualGuides(role,type,index){
  header('Наглядные инструкции',`/${role}/more`);
  if(!type){app.innerHTML='<section class="card"><h2>Испытания и измерения</h2><p>Выбери оборудование, затем нужное измерение. Внутри — слайды, схемы из руководств и соответствующий пункт норм.</p></section>'+Object.entries(WORK_TYPES).filter(([,wt])=>guideSections(wt).length).map(([id,wt])=>`<a class="card task" href="#/${role}/guides/${id}"><h3>${esc(wt.short||wt.title)}</h3><p class="meta">${guideSections(wt).length} пунктов</p></a>`).join('');return;}
- const wt=WORK_TYPES[type];if(!wt){location.hash=`/${role}/guides`;return;}
+ const wt=WORK_TYPES[type];if(!wt){goHash(`/${role}/guides`);return;}
  header(wt.short||wt.title,`/${role}/guides`);
  if(index==null){app.innerHTML=`<section class="card"><h2>${esc(wt.title)}</h2><p class="meta">${esc(wt.docs||'Программа обследования объекта')}</p></section>`+guideSections(wt).map(({section,index})=>`<a class="card task" href="#/${role}/guides/${type}/${index}"><h3>${esc(section.title)}</h3></a>`).join('');return;}
  const section=wt.form[+index];if(!section)return;

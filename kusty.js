@@ -191,7 +191,7 @@ function viewKusty(role) {
 }
 function viewKust(role, id) {
   const list = kusty(), old = id !== 'new' ? list.find(k => k.id === id) : null;
-  if (id !== 'new' && !old) { location.hash = `/${role}/kusty`; return; }
+  if (id !== 'new' && !old) { goHash(`/${role}/kusty`); return; }
   header(old ? `Куст ${old.name}` : 'Новый куст', `/${role}/kusty`);
   const k = old || { name: '', field: '', lat: '', lon: '', note: '', tests: {}, log: [] };
   const regs = reglament();
@@ -225,7 +225,7 @@ function viewKust(role, id) {
     if (!fd.name.trim()) { toast('Укажите номер куста'); return; }
     const nk = { ...k, id: k.id || 'k' + Date.now(), name: fd.name.trim(), field: fd.field.trim(), lat: num(fd.lat), lon: num(fd.lon), note: fd.note.trim() };
     const l = kusty().filter(x => x.id !== nk.id); l.push(nk); saveKusty(l);
-    toast('Куст сохранён'); location.hash = `/${role}/kust/${nk.id}`; if (old) viewKust(role, nk.id);
+    toast('Куст сохранён'); goHash(`/${role}/kust/${nk.id}`); if (old) viewKust(role, nk.id);
   };
   app.onchange = e => {
     const rt = e.target.dataset.rt; if (!rt) return;
@@ -234,9 +234,9 @@ function viewKust(role, id) {
     saveKusty(l); toast('Дата сохранена'); viewKust(role, k.id);
   };
   const del = $('#kDel');
-  if (del) del.onclick = () => { if (!confirm(`Удалить куст ${k.name}?`)) return; saveKusty(kusty().filter(x => x.id !== k.id)); toast('Удалено'); location.hash = `/${role}/kusty`; };
+  if (del) del.onclick = () => { if (!confirm(`Удалить куст ${k.name}?`)) return; saveKusty(kusty().filter(x => x.id !== k.id)); toast('Удалено'); goHash(`/${role}/kusty`); };
   const kt = $('#kTask');
-  if (kt) kt.onclick = () => { sessionStorage.setItem('prefillObject', JSON.stringify({ object: `Куст ${k.name}`, address: k.field || '' })); location.hash = `/${role === 'b' ? 'b' : 'e'}/new`; };
+  if (kt) kt.onclick = () => { sessionStorage.setItem('prefillObject', JSON.stringify({ object: `Куст ${k.name}`, address: k.field || '' })); goHash(`/${role === 'b' ? 'b' : 'e'}/new`); };
 }
 // Загрузка списка: из Excel — скопировать столбцы и вставить; или файл CSV
 function viewKustImport(role) {
@@ -259,7 +259,7 @@ function viewKustImport(role) {
       if (ex) { if (c.lat) Object.assign(ex, c); upd++; }
       else { list.push({ id: 'k' + Date.now() + '_' + added, name: nm, field, ...c, tests: {}, log: [] }); added++; }
     }
-    saveKusty(list); toast(`Добавлено: ${added}${upd ? `, обновлено: ${upd}` : ''}`); location.hash = `/${role}/kusty`;
+    saveKusty(list); toast(`Добавлено: ${added}${upd ? `, обновлено: ${upd}` : ''}`); goHash(`/${role}/kusty`);
   };
 }
 function viewReglament(role) {
@@ -349,7 +349,7 @@ function viewPhones(role) {
 }
 function viewPhone(role, id) {
   const old = id !== 'new' ? phones().find(c => c.id === id) : null;
-  if (id !== 'new' && !old) { location.hash = `/${role}/phones`; return; }
+  if (id !== 'new' && !old) { goHash(`/${role}/phones`); return; }
   header(old ? 'Контакт' : 'Новый контакт', `/${role}/phones`);
   const c = old || { name: '', pos: '', dep: '', phones: [], note: '' };
   app.innerHTML = `<form class="card" id="cf">
@@ -368,10 +368,10 @@ function viewPhone(role, id) {
     const fd = Object.fromEntries(new FormData(e.target));
     if (!fd.name.trim()) { toast('Укажите ФИО'); return; }
     const nc = { ...c, id: c.id || 'c' + Date.now(), name: fd.name.trim(), pos: fd.pos.trim(), dep: fd.dep.trim(), place: fd.place.trim(), tetra: fd.tetra.trim(), mobile: fd.mobile.trim(), note: fd.note.trim(), phones: fd.phones.split(/\r?\n|,/).map(x => x.trim()).filter(Boolean) };
-    savePhones([...phones().filter(x => x.id !== nc.id), nc]); toast('Контакт сохранён'); location.hash = `/${role}/phones`;
+    savePhones([...phones().filter(x => x.id !== nc.id), nc]); toast('Контакт сохранён'); goHash(`/${role}/phones`);
   };
   const del = $('#cDel');
-  if (del) del.onclick = () => { if (!confirm(`Удалить «${c.name}»?`)) return; savePhones(phones().filter(x => x.id !== c.id)); toast('Удалено'); location.hash = `/${role}/phones`; };
+  if (del) del.onclick = () => { if (!confirm(`Удалить «${c.name}»?`)) return; savePhones(phones().filter(x => x.id !== c.id)); toast('Удалено'); goHash(`/${role}/phones`); };
 }
 function viewPhoneImport(role) {
   header('Загрузить телефоны', `/${role}/phones`);
@@ -391,7 +391,7 @@ function viewPhoneImport(role) {
       if (ex) { Object.assign(ex, { pos: pos || ex.pos, dep: dep || ex.dep, phones: [...new Set([...(ex.phones || []), ...nums])] }); upd++; }
       else { list.push({ id: 'c' + Date.now() + '_' + i, name, pos, dep, phones: nums, note: '' }); added++; }
     });
-    savePhones(list); toast(`Добавлено: ${added}${upd ? `, обновлено: ${upd}` : ''}`); location.hash = `/${role}/phones`;
+    savePhones(list); toast(`Добавлено: ${added}${upd ? `, обновлено: ${upd}` : ''}`); goHash(`/${role}/phones`);
   };
 }
 

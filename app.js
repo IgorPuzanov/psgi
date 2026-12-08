@@ -12,6 +12,12 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { throw 
 
 // Полное ФИО по короткому «Кондин С. О.», если сотрудник есть в загруженном списке; иначе инициалы
 // с неразрывными пробелами, чтобы они не разрывались по строкам (ПСГИ-025).
+// Обращение в приветствии: имя и отчество того, под кем вошли; если полного ФИО нет — как записан сотрудник.
+function greetName() {
+  const short = me(); if (!short) return '';
+  const w = personFullName(short).split(/\s+/);
+  return w.length >= 3 && !/\.$/.test(w[1]) ? `${w[1]} ${w[2]}` : short;
+}
 function personFullName(short) {
   try {
     const list = JSON.parse(localStorage.getItem('psgiStaffList') || '[]');
@@ -246,6 +252,14 @@ let navReplacing = false;
 function navList() { try { return JSON.parse(sessionStorage.getItem(NAV_KEY) || '[]'); } catch { return []; } }
 function navIndex() { const i = history.state?.psgiNav; return Number.isInteger(i) ? i : null; }
 function replaceHash(path) { navReplacing = true; location.replace('#' + String(path).replace(/^#/, '')); }
+// 25.34: переходы внутри приложения не копят историю — системная «Назад» закрывает приложение,
+// как в обычных приложениях. Между разделами — нижнее меню, внутри экрана — стрелка вверху (к родительскому экрану).
+const goHash = path => replaceHash(path);
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="#"]');
+  if (!a || e.defaultPrevented || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  e.preventDefault(); goHash(a.getAttribute('href'));
+});
 function recordNavigation() {
   const current = location.hash || '#/';
   const list = navList();
@@ -278,7 +292,7 @@ async function deleteTask(t, back) {
   if (!confirm(`Удалить заявку ${t.number} «${t.object}»?\nПротоколы этой заявки тоже удалятся. Отменить нельзя.`)) return;
   await dbDel(t.id);
   toast('Заявка удалена');
-  location.hash = back;
+  goHash(back);
 }
 
 // ---------- Поля формы ----------
@@ -646,7 +660,7 @@ function viewRoles() {
       <button type="button" data-workspace-desk="b" aria-pressed="${role==='b'}">Начальник</button>
     </div></div>
     <section class="home-hello"><div><p class="hh-day">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}</p>
-      <h2 id="homeGreeting">${hello}</h2></div>
+      <h2 id="homeGreeting">${hello}${greetName() ? ', ' + esc(greetName()) : ''}</h2></div>
       <div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
     <section id="dailyNotes" class="card daily-notes" aria-label="Ежедневник"></section>
     <nav class="dashboard-grid home-actions" aria-label="Задания">
@@ -751,7 +765,8 @@ async function counts() {
   const people = getStaff().filter(n => !/начальник/i.test(staffPos(n)));
   const waiting = info.filter(d => people.some(n => !acksOf(d).some(a => a.name === n))).length;
   const dev = docs.filter(d => d.kind === 'device' && verState(d)[0] && verState(d)[0] !== 'ok').length;
-  try { if (navigator.setAppBadge) unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge(); } catch (e) {}
+  let badge = unread; try { badge += await dailyBadgeCount(me(), !location.hash.startsWith('#/e')); } catch (e) {}
+  try { if (navigator.setAppBadge) badge ? navigator.setAppBadge(badge) : navigator.clearAppBadge(); } catch (e) {}
   return { unread, readingItems, waiting: managerUnread(docs), awaitingAcknowledgment: waiting, dev };
 }
 const tile = (href, ic, text, n) => `<a class="tile" href="${href}"><span class="t-ic">${ICONS[ic] ? icon(ic) : ic}</span>${text}${n ? `<b class="tbadge">${n}</b>` : ''}</a>`;
@@ -792,6 +807,8 @@ function bindNotifyBtn() {
 
 async function viewElList() {
   header('Рабочий стол', '/');
+  // Как у начальника: сверху логотип ПСГИ (компактный), без стрелки «Назад».
+  $('#topBrand').hidden=false;$('#title').hidden=true;$('#backBtn').hidden=true;
   const all = (await dbAll()).filter(t => t.status === 'sent' || isTaskAssignedTo(t, me())).sort(byNew);
   const tasks = applyFilter(all, filterE, true);
   const pending = all.filter(t => t.status === 'pending').length;
@@ -801,7 +818,7 @@ async function viewElList() {
   const hello = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   app.innerHTML = `
     <section class="home-hello staff-hello"><div><p class="hh-day">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}</p>
-      <h2 id="homeGreeting">${hello}</h2></div><div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
+      <h2 id="homeGreeting">${hello}${greetName() ? ', ' + esc(greetName()) : ''}</h2></div><div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
     <section id="dailyNotes" class="card daily-notes" aria-label="Ежедневник"></section>
     <h2 class="el-tasks-title">Мои заявки</h2>
     ${secHTML}
@@ -836,7 +853,7 @@ async function viewElList() {
 
 async function viewTask(id, tab, k) {
   const t = await dbGet(id);
-  if (!t) { location.hash = '/e'; return; }
+  if (!t) { goHash('/e'); return; }
   const [sl, sc] = stOf(t);
   header(`Заявка ${t.number}`, '/e');
   const tabs = [['brief', '1. Инструктаж'], ['steps', '2. Инструкция'], ['form', '3. Протоколы']];
@@ -930,7 +947,7 @@ function renderBrief(box, t) {
     t.status = 'briefed'; t.briefing.at = Date.now();
     await dbPut(t);
     toast('Инструктаж пройден');
-    location.hash = `/e/task/${t.id}/steps`;
+    goHash(`/e/task/${t.id}/steps`);
   };
 }
 
@@ -1263,7 +1280,7 @@ function renderForm(box, t, k) {
   };
 
   $('#sendBtn').onclick = async () => {
-    if (t.status === 'new') { toast('Сначала пройдите инструктаж'); location.hash = `/e/task/${t.id}/brief`; return; }
+    if (t.status === 'new') { toast('Сначала пройдите инструктаж'); goHash(`/e/task/${t.id}/brief`); return; }
     // Проверяем все протоколы заявки (кроме тех, что не проводились)
     for (let j = 0; j < n; j++) {
       const x = t.items[j];
@@ -1274,14 +1291,14 @@ function renderForm(box, t, k) {
       const names = miss.slice(0, 3).map(f => `«${f.label}»`).join(', ') + (cnt > 3 ? ` и ещё ${cnt - 3}` : '');
       toast(`Протокол ${j + 1} (${typeName(x.type)}): не заполнено ${names}`);
       if (j === k) markMissing(box, wt, v);
-      else { highlightMissing = true; location.hash = `/e/task/${t.id}/form/${j}`; }
+      else { highlightMissing = true; goHash(`/e/task/${t.id}/form/${j}`); }
       return;
     }
     // Протокол без единого измерения: нужно заполнить или отметить «Это испытание не выполнялось».
     const empty = t.items.findIndex(x => !x.skip && !hasMeasurements(WORK_TYPES[x.type], x.values));
     if (empty >= 0) {
       toast(`Протокол ${empty + 1} (${typeName(t.items[empty].type)}): нет ни одного измерения. Заполните результаты или нажмите «Это испытание не выполнялось» с причиной.`);
-      if (empty !== k) location.hash = `/e/task/${t.id}/form/${empty}`;
+      if (empty !== k) goHash(`/e/task/${t.id}/form/${empty}`);
       return;
     }
     const warn = t.items.map((x, j) => {
@@ -1374,7 +1391,7 @@ async function protocolWeather(task, values) {
 async function viewEdit(role, id) {
   const draftKey=editorDraftKey(role,id),editDraft=await docGet(draftKey);
   const old = id ? await dbGet(id) : null;
-  if (id && !old) { location.hash = '/' + role; return; }
+  if (id && !old) { goHash('/' + role); return; }
   const back = id ? `/${role}/task/${id}` : `/${role}`;
   const canEditSafety = role === 'b' || role === 'm';
   const staged = canEditSafety && !id;
@@ -1688,7 +1705,7 @@ async function viewEdit(role, id) {
     draftClosed=true;await draftSaving;await docDel(draftKey);
     toast(id ? 'Заявка сохранена' : 'Заявка создана');
     if (!id) notify(`Новая заявка ${saved.number}`, `${saved.object}${saved.date ? ', ' + fmtDate(saved.date) : ''}`, `/e/task/${saved.id}`);
-    location.hash = id ? back : `/${role}`;
+    goHash(id ? back : `/${role}`);
   };
   let draftSaving=Promise.resolve(),draftClosed=false,lastDraft='';
   const persistDraft=()=>{
@@ -1749,7 +1766,7 @@ function mark(text, q) {
 }
 function viewTBChapter(i, point) {
   const c = POTEE.chapters[i];
-  if (!c) { location.hash = '/e/tb'; return; }
+  if (!c) { goHash('/e/tb'); return; }
   header(`ПОТЭЭ, глава ${c.n}`, '/e/tb');
   const prev = POTEE.chapters[i - 1], next = POTEE.chapters[+i + 1];
   app.innerHTML = `<div class="card tb-text"><h2>${c.n}. ${esc(c.t)}</h2>
@@ -1948,7 +1965,7 @@ let paperDevices = [], bossView = lsGet('bossView') || 'paper';
 async function loadPaperDevices() { paperDevices = (await docsAll()).filter(d => d.kind === 'device'); }
 async function viewPaper(id, kk) {
   const t = await dbGet(id);
-  if (!t) { location.hash = '/e'; return; }
+  if (!t) { goHash('/e'); return; }
   const k = Math.min(Math.max(0, +kk || 0), t.items.length - 1);
   header('Вид протокола', `/e/task/${id}/form/${k}`);
   await loadPaperDevices();
@@ -1985,13 +2002,13 @@ function viewSettings() {
     const methods = {};
     app.querySelectorAll('[data-method]').forEach(i => { methods[i.dataset.method] = i.value.trim(); });
     lsSet('blank', JSON.stringify({ ...fd, methods }));
-    toast('Бланк сохранён'); location.hash = '/b';
+    toast('Бланк сохранён'); goHash('/b');
   };
 }
 
 async function viewBossTask(id, kk) {
   const t = await dbGet(id);
-  if (!t) { location.hash = '/b'; return; }
+  if (!t) { goHash('/b'); return; }
   const n = t.items.length, k = Math.min(Math.max(0, +kk || 0), Math.max(0, n - 1));
   header(`Заявка ${t.number}`, '/b');
   const [sl, sc] = bossStatus(t);
@@ -2041,7 +2058,7 @@ async function viewBossTask(id, kk) {
     t.archived = !t.archived; t.archivedAt = t.archived ? Date.now() : null;
     await dbPut(t);
     toast(t.archived ? 'Заявка в архиве' : 'Заявка возвращена из архива');
-    location.hash = '/b';
+    goHash('/b');
   };
 }
 
@@ -2107,7 +2124,7 @@ async function viewDocEdit(kind, id, role = 'b') {
     await docPut(d);
     toast('Сохранено');
     if (!old) notify(kind === 'info' ? 'Новая информация для ознакомления' : 'Новый наряд', d.title, `/e/doc/${d.id}`);
-    location.hash = `/${role}/docs/${kind}`;
+    goHash(`/${role}/docs/${kind}`);
   };
 }
 // Открыть файл: картинки показываем сразу, остальное — кнопкой
@@ -2123,7 +2140,7 @@ function openFile(f) {
 }
 async function viewDoc(role, id) {
   const d = await docGet(id);
-  if (!d) { location.hash = '/' + role; return; }
+  if (!d) { goHash('/' + role); return; }
   header(DOC_KINDS[d.kind]?.[0] || 'Документ', `/${role}/docs/${d.kind}`);
   const acks = acksOf(d), staff = getStaff();
   const people = staff.filter(n => !/начальник/i.test(staffPos(n)) && docForPerson(d, n));
@@ -2160,7 +2177,7 @@ async function viewDoc(role, id) {
   const del = $('#ddel');
   if (del) del.onclick = async () => {
     if (!confirm(`Удалить «${d.title}»? Отменить нельзя.`)) return;
-    await docDel(d.id); toast('Удалено'); location.hash = `/${role}/docs/${d.kind}`;
+    await docDel(d.id); toast('Удалено'); goHash(`/${role}/docs/${d.kind}`);
   };
 }
 
@@ -2248,13 +2265,13 @@ async function viewDeviceEdit(role, id) {
     if (old && devLabel(old) !== devLabel(nd)) removeFromList('devices', devLabel(old));
     if (preset) removeFromList('devices', decodeURIComponent(preset));
     addToList('devices', [devLabel(nd)]);
-    await docPut(nd); toast('Прибор сохранён'); location.hash = `/${role}/devices`;
+    await docPut(nd); toast('Прибор сохранён'); goHash(`/${role}/devices`);
   };
   const del = $('#vdel');
   if (del) del.onclick = async () => {
     if (!confirm(`Удалить прибор «${devLabel(old)}»?`)) return;
     removeFromList('devices', devLabel(old));
-    await docDel(old.id); toast('Удалено'); location.hash = `/${role}/devices`;
+    await docDel(old.id); toast('Удалено'); goHash(`/${role}/devices`);
   };
 }
 
@@ -2272,7 +2289,7 @@ document.addEventListener('touchend', e => {
   if (endedInTable) return;
   if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
   const to = dx < 0 ? swipeNav.next : swipeNav.prev;
-  if (to) location.hash = to;
+  if (to) goHash(to);
 }, { passive: true });
 
 // ---------- Переходы между экранами ----------
@@ -2324,7 +2341,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.31';
+const PSGI_SW_VERSION = '25.34';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
