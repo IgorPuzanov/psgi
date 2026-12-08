@@ -196,3 +196,30 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .daily-row { overflow: visible; border-radius: 0; margin: 0; }
 .daily-opts .daily-to input[type=date] { min-width: 10.5em; padding-right: 4px; }
 .daily-opts .daily-to { flex: 1 1 210px; }
+/* 25.33: компактный экран. Прежний вид — метка v25.32-before-compact. */
+.top { padding-top: 6px; padding-bottom: 6px; min-height: 0; }
+.top-brand { width: min(150px,44vw); border-radius: 5px; }
+.home-hello { padding: 10px 12px; gap: 6px; }
+.home-hello h2 { font-size: 19px; margin: 0 0 2px; }
+.home-hello .hh-day { font-size: 12px; margin: 0; }
+.home-hello .hw-set { padding: 6px 8px; font-size: 12px; }
+.home-hello .hw-set .ic { width: 20px; height: 20px; }
+.home-hello .weather-time { margin-top: 2px; }
+.home-hello .weather-actions { margin-top: 2px; }
+.home-hello .weather-actions button { padding: 4px 8px; }
+.home-hello .weather-status:empty { display: none; }
+.home-hello .weather-status { margin: 2px 0 0; font-size: 11px; }
+#dailyNoteForm textarea { overflow: hidden; resize: none; scrollbar-width: none; }
+#dailyNoteForm textarea::-webkit-scrollbar { display: none; }
+.task-c { padding: 10px 12px; }
+.task-c .top-line { font-size: 12px; }
+.task-c .obj { font-size: 16px; margin: 2px 0; }
+.task-c .meta { font-size: 12px; margin: 2px 0; }
+.task-c ul { margin: 4px 0; padding-left: 18px; font-size: 13px; line-height: 1.3; }
+.task-c .task-acts { margin-top: 8px; padding-top: 8px; }
+.tiles .tile { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 8px 10px; }
+.tiles .tile .t-ic { width: 32px; height: 32px; margin: 0; flex: none; }
+.tiles .tile .t-ic .ic { width: 18px; height: 18px; }
+.tiles .tile b, .tiles .tile strong, .tiles .tile .t-title { font-size: 14px; line-height: 1.2; }
+.tiles .tile { flex-direction: row !important; justify-content: flex-start !important; text-align: left !important; min-height: 0 !important; padding: 8px 10px !important; }
+.tiles .tile { padding-right: 28px !important; position: relative; }

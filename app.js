@@ -12,6 +12,12 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { throw 
 
 // Полное ФИО по короткому «Кондин С. О.», если сотрудник есть в загруженном списке; иначе инициалы
 // с неразрывными пробелами, чтобы они не разрывались по строкам (ПСГИ-025).
+// Обращение в приветствии: имя и отчество того, под кем вошли; если полного ФИО нет — как записан сотрудник.
+function greetName() {
+  const short = me(); if (!short) return '';
+  const w = personFullName(short).split(/\s+/);
+  return w.length >= 3 && !/\.$/.test(w[1]) ? `${w[1]} ${w[2]}` : short;
+}
 function personFullName(short) {
   try {
     const list = JSON.parse(localStorage.getItem('psgiStaffList') || '[]');
@@ -646,7 +652,7 @@ function viewRoles() {
       <button type="button" data-workspace-desk="b" aria-pressed="${role==='b'}">Начальник</button>
     </div></div>
     <section class="home-hello"><div><p class="hh-day">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}</p>
-      <h2 id="homeGreeting">${hello}</h2></div>
+      <h2 id="homeGreeting">${hello}${greetName() ? ', ' + esc(greetName()) : ''}</h2></div>
       <div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
     <section id="dailyNotes" class="card daily-notes" aria-label="Ежедневник"></section>
     <nav class="dashboard-grid home-actions" aria-label="Задания">
@@ -801,7 +807,7 @@ async function viewElList() {
   const hello = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   app.innerHTML = `
     <section class="home-hello staff-hello"><div><p class="hh-day">${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]} ${d.getFullYear()}</p>
-      <h2 id="homeGreeting">${hello}</h2></div><div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
+      <h2 id="homeGreeting">${hello}${greetName() ? ', ' + esc(greetName()) : ''}</h2></div><div id="homeW">${weatherHTML(jget('homeW', null))}</div></section>
     <section id="dailyNotes" class="card daily-notes" aria-label="Ежедневник"></section>
     <h2 class="el-tasks-title">Мои заявки</h2>
     ${secHTML}
@@ -2324,7 +2330,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.32';
+const PSGI_SW_VERSION = '25.33';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
