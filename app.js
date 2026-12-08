@@ -531,6 +531,7 @@ function photosHTML(photos, ro) {
 // ---------- Экраны ----------
 // Рисованные иконки (линии, цвет берут от текста)
 const ICONS = {
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   helmet: '<path d="M2.5 17.5h19v2.5h-19z"/><path d="M4.5 17.5V16a7.5 7.5 0 0 1 15 0v1.5"/><path d="M10 9.5V5.5h4v4"/><path d="M7.6 11.5 7 17.5M16.4 11.5l.6 6"/>',
   clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
   permit: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="m9 14 2 2 4-4"/>',
@@ -626,7 +627,7 @@ function weatherHTML(w,notice='') {
   const position=jget('weatherLocation',null);
   if (validWeatherLocation(position)&&w?.locationKey&&w.locationKey!==position.latitude.toFixed(3)+','+position.longitude.toFixed(3)) w=null;
   const valid=w&&Number.isFinite(w.t),stale=valid&&Date.now()-w.at>=30*60e3;
-  const body=valid?`${icon(wIcon(w.code))}<span><b>${w.t>0?'+':''}${w.t}°</b><small>${esc(w.place||'здесь')}</small><small>${Number.isFinite(w.pressure)?w.pressure+' мм рт. ст.':'Давление —'}</small><small>${Number.isFinite(w.humidity)?'Влажность '+w.humidity+'%':'Влажность —'}</small></span>`:`${icon('pin')}<span>Погода —<small>Давление —</small><small>Влажность —</small><small>Указать город</small></span>`;
+  const body=valid?`${icon(wIcon(w.code))}<span><b>${w.t>0?'+':''}${w.t}°</b><small>${esc(!w.place||/^-?\d+\.\d+, *-?\d+\.\d+$/.test(w.place)?'Рядом с вами':w.place)}</small><small>${Number.isFinite(w.pressure)?w.pressure+' мм рт. ст.':'Давление —'}</small><small>${Number.isFinite(w.humidity)?'Влажность '+w.humidity+'%':'Влажность —'}</small></span>`:`${icon('pin')}<span>Погода —<small>Давление —</small><small>Влажность —</small><small>Указать город</small></span>`;
   return `<button type="button" class="hw hw-set" data-hw="city" title="Выбрать город">${body}</button><small class="weather-time">${valid?`${stale?'Сохранено':'Загружено'} ${esc(new Date(w.at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}))}`:'Выбери город один раз'}</small><div class="weather-actions"><button type="button" data-hw="refresh">Обновить погоду</button></div><p class="weather-status" role="status">${esc(notice)}</p>`;
 }
 function viewRoles() {
@@ -2323,7 +2324,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.30';
+const PSGI_SW_VERSION = '25.31';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 

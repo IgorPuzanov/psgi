@@ -264,3 +264,13 @@ main { scroll-padding-bottom: 100px; }
 .weather-line .field{margin:0;min-width:0}
 .weather-line .lbl{font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .weather-line input{min-width:0;width:100%;padding-left:6px;padding-right:6px}
+/* 25.31: карточка заявки — маленькие «Изменить»/«Удалить» слева, основные кнопки не перекрываются. */
+.task-acts{display:flex;align-items:center;gap:8px}
+.task-acts>.btn{flex:1 1 0;min-width:0}
+.task-mini{display:flex;gap:4px;flex:none}
+.mini-ic{display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--brand);cursor:pointer}
+.mini-ic .ic,.mini-ic svg{width:17px;height:17px}
+.mini-ic.danger{color:#c0392b}
+.task-manage{display:flex;gap:8px;justify-content:flex-end}
+.task-manage .btn{flex:0 0 auto}
+.task-acts>.btn{white-space:normal;line-height:1.15;font-size:13px;padding:8px 6px;min-height:38px}
