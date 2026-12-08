@@ -58,7 +58,7 @@
     if (role !== 'e') lsSet('workspaceDesk', role);
     gate?.remove(); gate = null;
     document.body.classList.remove('login-locked');
-    location.hash = role === 'e' ? '#/e' : '#/';
+    goHash(role === 'e' ? '#/e' : '#/');
     decorate();
   }
 
@@ -133,7 +133,7 @@
 
   function logout() {
     try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem('me'); } catch {}
-    location.hash = '#/';
+    goHash('#/');
     showLogin('');
   }
 
@@ -214,7 +214,7 @@
         lsSet('me', saved !== null ? saved : r === 'b' ? boss : '');
       }
       lsSet(ROLE_KEY, r); lsSet('role', r); if (r === 'b') lsSet('workspaceDesk', 'b');
-      paint(); location.hash = r === 'e' ? '#/e' : '#/';
+      paint(); goHash(r === 'e' ? '#/e' : '#/');
     };
     window.addEventListener('hashchange', guard);
     new MutationObserver(guard).observe(document.getElementById('app'), { childList: true });

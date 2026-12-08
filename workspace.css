@@ -224,3 +224,7 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .tiles .tile { flex-direction: row !important; justify-content: flex-start !important; text-align: left !important; min-height: 0 !important; padding: 8px 10px !important; }
 .tiles .tile { padding-right: 28px !important; position: relative; }
 .top-brand { width: min(180px,50vw); }
+.daily-due { margin: 8px 0 4px; padding: 8px 10px; border-radius: 8px; background: #fff4e0; border: 1px solid #f3b44a; font-size: 13px; }
+.daily-due a { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; color: var(--ink); text-decoration: none; }
+.daily-due small { white-space: nowrap; color: var(--muted); }
+.daily-due small.late { color: #c0392b; font-weight: 600; }

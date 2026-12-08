@@ -18,6 +18,22 @@ function updateDailyNotes(change){
   });
 }
 
+// Сроки из журналов (СИЗ, инструктажи, проверка знаний…): напоминание за 2 дня и при просрочке.
+// Начальник и мастер видят все сроки, монтёр — только свои.
+function registerDue(self,manager){
+  if(typeof registerEntries!=='function')return [];
+  const limit=new Date(workplaceDay()+'T12:00:00');limit.setDate(limit.getDate()+2);const until=limit.toISOString().slice(0,10);
+  return registerEntries().filter(x=>x.next&&x.next<=until&&(manager||samePerson(x.person,self)));
+}
+// Счётчик на значке приложения — только для того, кто сейчас вошёл: новые задачи, выполненные поручения, сроки журналов.
+async function dailyBadgeCount(self,manager){
+  if(!self)return 0;
+  let notes=[];try{notes=(await docGet(DAILY_NOTES_ID))?.notes||[];}catch{}
+  const fresh=notes.filter(n=>n.to&&(samePerson(n.to,self)||(n.to==='__all'&&!samePerson(n.from,self)))&&!(n.seen||[]).some(x=>samePerson(x,self))).length;
+  const done=notes.filter(n=>n.to&&n.from&&samePerson(n.from,self)&&n.done&&!n.doneSeen).length;
+  return fresh+done+registerDue(self,manager).length;
+}
+
 // Задачи можно давать сотрудникам: начальник и мастер выбирают «Кому» (журнал замечаний ПСГИ-003).
 // Без сервера задача видна получателю только на этом телефоне; на другой телефон её отправляют сообщением.
 async function bindDailyNotes(panel){
@@ -65,6 +81,13 @@ async function bindDailyNotes(panel){
   try{notes=(await docGet(DAILY_NOTES_ID))?.notes||[];}catch(error){status.textContent='Не удалось открыть ежедневник.';}
   if(!panel.isConnected)return;
   draw();
+  const due=registerDue(self,canAssign);
+  if(due.length){
+    const box=document.createElement('div');box.className='daily-due';
+    box.innerHTML=`<b>Сроки по журналам</b>${due.map(x=>`<a href="${canAssign?'#/b/registers/'+esc(x.kind||'ppe'):'#/e'}"><span>${esc(x.title)} — ${esc(x.person)}</span><small class="${x.next<today?'late':''}">${x.next<today?'просрочено с':'до'} ${fmtDate(x.next)}</small></a>`).join('')}`;
+    form.after(box);
+    for(const x of due){const key='psgiDueNotified:'+(x.id||x.created||x.title)+':'+x.next+':'+self;if(!lsGet(key)){lsSet(key,'1');notify('Срок по журналу',`${x.title} — ${x.person}: ${x.next<today?'просрочено с':'до'} ${fmtDate(x.next)}`,location.hash);}}
+  }
   const nb=panel.querySelector('#dailyNotif');if(nb)nb.onclick=async()=>{const p=await Notification.requestPermission();nb.remove();status.textContent=p==='granted'?'Уведомления о задачах включены.':'Уведомления не разрешены.';};
   // Уведомления: получателю — о новой задаче, постановщику — о выполнении. Пока работает на одном телефоне, между телефонами — после сервера.
   const fresh=notes.filter(n=>n.to&&visible(n)&&!(n.seen||[]).some(x=>samePerson(x,self)));
@@ -78,6 +101,7 @@ async function bindDailyNotes(panel){
     try{notes=await updateDailyNotes(cur=>cur.map(n=>({...n,...(ids.has(n.id)?{seen:[...(n.seen||[]),self]}:{}),...(dids.has(n.id)?{doneSeen:true}:{})})));}catch{}
     if(panel.isConnected)draw();
   }
+  if(typeof counts==='function')counts().catch(()=>{});
   day.onchange=draw;
   cancel.onclick=()=>{reset();draw();};
   panel.onclick=async event=>{

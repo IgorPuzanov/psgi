@@ -83,7 +83,7 @@ async function viewConnection(role) {
   };
   const login = $('#serverLogin'); if (login) login.onsubmit = async e => {
     e.preventDefault(); const button = e.target.querySelector('button'); button.disabled = true;
-    try { const result = await serverRequest('/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); sessionStorage.setItem('psgiSession', JSON.stringify(result)); lsSet('me', result.user.name); lsSet('role',result.user.role); addStaff([result.user.name]); location.hash = '/'; }
+    try { const result = await serverRequest('/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); sessionStorage.setItem('psgiSession', JSON.stringify(result)); lsSet('me', result.user.name); lsSet('role',result.user.role); addStaff([result.user.name]); goHash('/'); }
     catch (error) { login.querySelector('[role=status]').textContent=error.message; } finally { button.disabled = false; }
   };
   const name=$('#workspaceName');if(name)name.onclick=async()=>{

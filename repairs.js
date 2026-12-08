@@ -71,7 +71,7 @@ async function editTaskNumbers(id) {
 // Remove the master entry points; existing journals/preparation records are retained.
 const routerBefore18=router;
 router=async function() {
-  if (location.hash.startsWith('#/m')) { lsSet('role','b'); location.hash=location.hash.replace('#/m','#/b'); return; }
+  if (location.hash.startsWith('#/m')) { lsSet('role','b'); goHash(location.hash.replace('#/m','#/b')); return; }
   if (lsGet('role')==='m') lsSet('role','b');
   const parts=(location.hash.slice(1)||'/').split('/').filter(Boolean);
   if (parts[1]==='norm-table') { viewNormTable(parts[0],decodeURIComponent(parts[2] || '')); bottomNav(); voiceButton(); return; }
