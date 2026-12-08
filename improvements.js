@@ -1,6 +1,6 @@
 'use strict';
 
-const APP_RELEASE = 'psgi-2026-12-08-v25.30';
+const APP_RELEASE = 'psgi-2026-12-08-v25.31';
 const RELEASE_NOTES = [
   'Телефоны и инструкции по охране труда доступны с главной и из раздела «Информация».',
   'В заявке начальника можно выбрать инструкции, посмотреть общий черновик и распечатать его после сохранения.',
@@ -341,7 +341,7 @@ function viewBackup(role) {
 
 function viewReleases(role) {
   header('Что нового в ПСГИ', `/${role}/more`);
-  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.30</h2><ul><li>У начальника в заявке больше нет кнопок «Где я нахожусь» и «Новое место» — координаты отмечает монтёр на объекте.</li><li>Задачи ежедневника и заявки доходят до сотрудника, даже если его ФИО записано по-разному (например, «Родопский» и «Родопски»).</li><li>Вид работы при выдаче задания снимается повторным нажатием; под кнопками перечислены выбранные работы.</li><li>В заявке «Изменить» и «Удалить» — отдельной строкой внизу, без карандаша у «Приступить к работе».</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.29</h2><ul><li>Погода в новой заявке — в одну строку.</li><li>Вверху телефона в уведомлениях теперь значок ПСГИ вместо молнии.</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.28</h2><ul>
+  app.innerHTML = `<div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.31</h2><ul><li>Ежедневник: у задачи сразу видны значки — календарь (перенести), карандаш, урна.</li><li>Можно указать «Срок до»; просроченный срок выделен красным.</li><li>Уведомления: получателю — о новой задаче, постановщику — о выполнении (пока на этом телефоне).</li><li>Карточка заявки: маленькие «Изменить» и «Удалить» слева, кнопки не налезают друг на друга.</li><li>В погоде вместо координат — «Рядом с вами».</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.30</h2><ul><li>У начальника в заявке больше нет кнопок «Где я нахожусь» и «Новое место» — координаты отмечает монтёр на объекте.</li><li>Задачи ежедневника и заявки доходят до сотрудника, даже если его ФИО записано по-разному (например, «Родопский» и «Родопски»).</li><li>Вид работы при выдаче задания снимается повторным нажатием; под кнопками перечислены выбранные работы.</li><li>В заявке «Изменить» и «Удалить» — отдельной строкой внизу, без карандаша у «Приступить к работе».</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.29</h2><ul><li>Погода в новой заявке — в одну строку.</li><li>Вверху телефона в уведомлениях теперь значок ПСГИ вместо молнии.</li></ul></div><div class="card"><p class="meta">08.12.2026</p><h2>ПСГИ · 25.28</h2><ul>
     <li>Задача из ежедневника видна только тому, кому её отправили. У отправителя и у других её нет.</li>
     <li>У ролей «Монтёр» и «Начальник» свой сотрудник: переключение роли не меняет, кто вы.</li>
     <li>Фамилия исправлена: Родопски.</li></ul>
@@ -536,7 +536,14 @@ async function enhancePage(role, parts) {
     const taskId = link.getAttribute('href').split('/task/')[1]?.split('/')[0]; if (!taskId) continue;
     const card = link.closest('.task-c') || link;
     const task=await dbGet(taskId);
-    if(task&&(isManager(role)||canManageWorkerTask(task,me())))makeSwipeDelete(card, async () => { const current = await dbGet(taskId); if (current) { await deleteTask(current, `/${role}`); router(); } },`#/${role}/edit/${taskId}`);
+    // Маленькие «Изменить» и «Удалить» в строке кнопок карточки — не поверх «Приступить к работе».
+    if(task&&(isManager(role)||canManageWorkerTask(task,me()))&&!card.querySelector('.task-mini')){
+      let row=card.querySelector('.task-acts');if(!row){row=document.createElement('div');row.className='task-acts';card.append(row);}
+      const mini=document.createElement('span');mini.className='task-mini';
+      mini.innerHTML=`<a class="mini-ic" href="#/${role}/edit/${taskId}" aria-label="Изменить заявку" title="Изменить">${icon('edit')}</a><button type="button" class="mini-ic danger" aria-label="Удалить заявку" title="Удалить">${icon('trash')}</button>`;
+      mini.querySelector('button').onclick=async()=>{const current=await dbGet(taskId);if(current){await deleteTask(current,`/${role}`);router();}};
+      row.prepend(mini);
+    }
   }
   if (role === 'e' && parts.length === 1) {
     const tasks = await dbAll(), pending = tasks.filter(t => needsRegistration(t) && canRegisterProtocol(t,me()));

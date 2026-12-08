@@ -183,3 +183,14 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
 .daily-to select { flex: 1; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; color: var(--ink); background: var(--card); }
 .daily-who { display: inline-block; margin-left: 6px; font-size: .72rem; color: var(--brand); font-weight: 600; }
 .el-tasks-title { font-size: 1.05rem; margin: 14px 2px 8px; }
+/* 25.31: действия задачи прямо в строке — календарь, карандаш, урна; срок «до». */
+.daily-row-actions { position: relative; flex: none; gap: 0; }
+.daily-row-actions .daily-icon { width: 30px; height: 32px; }
+.daily-icon.danger { color: #c0392b; }
+.daily-move-date { position: absolute; right: 0; top: 100%; z-index: 5; width: 150px; min-height: 34px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; background: var(--card); color: var(--ink); }
+.daily-opts { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.daily-opts .daily-to { flex: 1 1 150px; }
+.daily-opts .daily-to input[type=date] { flex: 1; min-height: 36px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font: inherit; color: var(--ink); background: var(--card); }
+.daily-until.late { color: #c0392b; font-weight: 600; }
+#dailyNotif { margin-top: 6px; }
+.daily-row { overflow: visible; border-radius: 0; margin: 0; }

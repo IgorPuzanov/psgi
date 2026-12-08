@@ -32,30 +32,32 @@ async function bindDailyNotes(panel){
       <div class="daily-heading"><h2>Ежедневник</h2>
         <input type="date" name="day" aria-label="Дата ежедневника" value="${today}" required></div>
       <div class="daily-add"><textarea name="text" rows="1" maxlength="1000" required placeholder="Новая задача" aria-label="Что сделать"></textarea><button class="btn accent small" type="submit" aria-label="Добавить задачу">+</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button></div>
-      ${canAssign?`<label class="daily-to"><span>Кому</span><select name="to"><option value="">Себе</option><option value="__all">Всем</option>${people.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}
-    </form>
+      <div class="daily-opts"><label class="daily-to"><span>Срок до</span><input type="date" name="until" aria-label="Выполнить до"></label>
+      ${canAssign?`<label class="daily-to"><span>Кому</span><select name="to"><option value="">Себе</option><option value="__all">Всем</option>${people.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`:''}</div>
+    </form>${typeof notifyBtnHTML==='function'&&canNotify()&&Notification.permission==='default'?'<button type="button" class="btn ghost small" id="dailyNotif">🔔 Включить уведомления о задачах</button>':''}
     <p class="meta" id="dailyStatus" role="status"></p><div id="dailyList"></div>`;
   const form=panel.querySelector('form'),list=panel.querySelector('#dailyList'),status=panel.querySelector('#dailyStatus');
   const add=form.querySelector('[type=submit]'),cancel=panel.querySelector('#dailyCancel');
   const day=form.elements.day,text=form.elements.text;
   let notes=[],editing=null,deleted=null;
-  const rows=entries=>`<ul class="daily-list">${entries.map(note=>`<li class="daily-row" data-daily-row="${esc(note.id)}"><div class="daily-swipe-actions" aria-hidden="true">
-      <button type="button" class="daily-act" data-daily-tomorrow="${esc(note.id)}">Завтра</button>
-      <button type="button" class="daily-act" data-daily-move="${esc(note.id)}">Другой день</button>
-      <button type="button" class="daily-act" data-daily-edit="${esc(note.id)}">Изменить</button>
-      <button type="button" class="daily-act danger" data-daily-delete="${esc(note.id)}">Удалить</button></div><div class="daily-front"><label>
+  const until=n=>n.until&&n.until!==n.day?`<small class="daily-until${!n.done&&n.until<today?' late':''}">до ${fmtDate(n.until)}</small>`:'';
+  const doneBy=n=>n.done&&n.doneBy&&!samePerson(n.doneBy,self)?`<small>выполнил ${esc(n.doneBy)}</small>`:'';
+  // Действия видны сразу: перенести (календарь), изменить (карандаш), удалить (урна).
+  const rows=entries=>`<ul class="daily-list">${entries.map(note=>`<li class="daily-row" data-daily-row="${esc(note.id)}"><div class="daily-front"><label>
     <input type="checkbox" data-daily-check="${esc(note.id)}" ${note.done?'checked':''}>
-    <span>${esc(note.text)}${who(note)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
+    <span>${esc(note.text)}${who(note)}${until(note)}${doneBy(note)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
     <div class="daily-row-actions">
-      <button class="daily-icon" data-daily-open="${esc(note.id)}" type="button" aria-label="Действия: перенести, изменить, удалить" title="Перенести, изменить, удалить">⋯</button>
+      <button class="daily-icon" data-daily-move="${esc(note.id)}" type="button" aria-label="Перенести на другой день" title="Перенести на другой день">${icon('calendar')}</button>
+      <button class="daily-icon" data-daily-edit="${esc(note.id)}" type="button" aria-label="Изменить" title="Изменить">${icon('edit')}</button>
+      <button class="daily-icon danger" data-daily-delete="${esc(note.id)}" type="button" aria-label="Удалить" title="Удалить">${icon('trash')}</button>
     </div></div></li>`).join('')}</ul>`;
   const draw=()=>{
     const chosen=notes.filter(note=>visible(note)&&note.day===day.value);
-    const overdue=notes.filter(note=>visible(note)&&note.day<today&&note.day!==day.value&&!note.done);
-    list.innerHTML=(chosen.length?rows(chosen)+'<p class="daily-tip">Смахните задачу влево, чтобы перенести на завтра или другой день.</p>':'<p class="meta">На выбранную дату задач нет.</p>')+
+    const overdue=notes.filter(note=>visible(note)&&(note.until||note.day)<today&&note.day!==day.value&&!note.done);
+    list.innerHTML=(chosen.length?rows(chosen):'<p class="meta">На выбранную дату задач нет.</p>')+
       (overdue.length?`<details class="daily-overdue" ${day.value===today?'open':''}><summary>Просрочено · ${overdue.length}</summary>${rows(overdue)}</details>`:'');
   };
-  const reset=()=>{editing=null;text.value='';add.textContent='+';cancel.hidden=true;};
+  const reset=()=>{editing=null;text.value='';form.elements.until.value='';add.textContent='+';cancel.hidden=true;};
   const save=async(change,message)=>{
     try{notes=await updateDailyNotes(change);if(panel.isConnected){draw();status.textContent=message;}return true;}
     catch(error){status.textContent=error.message;return false;}
@@ -63,13 +65,25 @@ async function bindDailyNotes(panel){
   try{notes=(await docGet(DAILY_NOTES_ID))?.notes||[];}catch(error){status.textContent='Не удалось открыть ежедневник.';}
   if(!panel.isConnected)return;
   draw();
+  const nb=panel.querySelector('#dailyNotif');if(nb)nb.onclick=async()=>{const p=await Notification.requestPermission();nb.remove();status.textContent=p==='granted'?'Уведомления о задачах включены.':'Уведомления не разрешены.';};
+  // Уведомления: получателю — о новой задаче, постановщику — о выполнении. Пока работает на одном телефоне, между телефонами — после сервера.
+  const fresh=notes.filter(n=>n.to&&visible(n)&&!(n.seen||[]).some(x=>samePerson(x,self)));
+  const doneNews=notes.filter(n=>n.to&&n.from&&samePerson(n.from,self)&&n.done&&!n.doneSeen);
+  if(self&&(fresh.length||doneNews.length)){
+    for(const n of fresh)notify('Новая задача',`От ${n.from||'руководителя'}: ${n.text}${n.until?` (до ${fmtDate(n.until)})`:''}`,location.hash);
+    for(const n of doneNews)notify('Задача выполнена',`${n.doneBy||'Сотрудник'}: ${n.text}`,location.hash);
+    if(fresh.length)status.textContent=`Новых задач: ${fresh.length}.`;
+    if(doneNews.length)status.textContent=(status.textContent?status.textContent+' ':'')+`Выполнено ваших поручений: ${doneNews.length}.`;
+    const ids=new Set(fresh.map(n=>n.id)),dids=new Set(doneNews.map(n=>n.id));
+    try{notes=await updateDailyNotes(cur=>cur.map(n=>({...n,...(ids.has(n.id)?{seen:[...(n.seen||[]),self]}:{}),...(dids.has(n.id)?{doneSeen:true}:{})})));}catch{}
+    if(panel.isConnected)draw();
+  }
   day.onchange=draw;
   cancel.onclick=()=>{reset();draw();};
   panel.onclick=async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {dailyEdit,dailyDelete,dailyUndo,dailyMove,dailyTomorrow,dailyOpen}=button.dataset;
-    if(dailyOpen){const row=button.closest('.daily-row');if(row.classList.contains('open'))closeRows();else openRow(row);return;}
+    const {dailyEdit,dailyDelete,dailyUndo,dailyMove,dailyTomorrow}=button.dataset;
     if(dailyTomorrow){
       const note=notes.find(entry=>entry.id===dailyTomorrow);if(!note)return;
       const next=new Date(note.day+'T12:00:00');next.setDate(next.getDate()+1);const to=next.toISOString().slice(0,10);
@@ -80,13 +94,14 @@ async function bindDailyNotes(panel){
     if(dailyMove){
       const note=notes.find(entry=>entry.id===dailyMove);if(!note)return;
       const picker=document.createElement('input');picker.type='date';picker.className='daily-move-date';picker.value=note.day;picker.dataset.dailyMovedate=note.id;picker.setAttribute('aria-label','Новая дата задачи');
-      button.replaceWith(picker);picker.focus();try{picker.showPicker();}catch{}
+      button.after(picker);try{picker.showPicker();}catch{picker.focus();}
+      picker.addEventListener('blur',()=>setTimeout(()=>picker.remove(),300));
       return;
     }
     if(dailyEdit){
       const note=notes.find(entry=>entry.id===dailyEdit);
       if(!note)return;
-      editing=note.id;text.value=note.text;day.value=note.day;add.textContent='Сохранить';cancel.hidden=false;
+      editing=note.id;text.value=note.text;day.value=note.day;form.elements.until.value=note.until||'';add.textContent='Сохранить';cancel.hidden=false;
       text.focus();draw();
     }
     if(dailyDelete){
@@ -117,15 +132,6 @@ async function bindDailyNotes(panel){
       if(ok)deleted=null;else button.disabled=false;
     }
   };
-  // Смахивание задачи влево открывает действия: Завтра, Другой день, Изменить, Удалить.
-  const closeRows=()=>list.querySelectorAll('.daily-row.open').forEach(r=>r.classList.remove('open'));
-  const openRow=row=>{closeRows();const a=row.querySelector('.daily-swipe-actions');row.classList.add('open');row.style.setProperty('--daily-reveal',a.offsetWidth+'px');};
-  let swipe=null;
-  list.addEventListener('pointerdown',e=>{const row=e.target.closest('.daily-row');if(!row||e.target.closest('.daily-swipe-actions,input,button'))return;swipe={row,x:e.clientX,y:e.clientY};});
-  list.addEventListener('pointermove',e=>{if(!swipe)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.abs(dy)>30&&Math.abs(dy)>Math.abs(dx)){swipe=null;return;}
-    if(dx<-50){openRow(swipe.row);swipe.done=true;swipe=null;}else if(dx>50){swipe.row.classList.remove('open');swipe.done=true;swipe=null;}});
-  list.addEventListener('pointerup',()=>{swipe=null;});list.addEventListener('pointercancel',()=>{swipe=null;});
-  list.addEventListener('click',e=>{if(e.target.closest('.daily-row.open .daily-front')&&!e.target.closest('button')){e.preventDefault();closeRows();}},true);
   list.onchange=async event=>{
     const movedId=event.target.dataset.dailyMovedate;
     if(movedId){
@@ -136,17 +142,17 @@ async function bindDailyNotes(panel){
     const checkbox=event.target,id=checkbox.dataset.dailyCheck;
     if(!id)return;
     const done=checkbox.checked;checkbox.disabled=true;
-    if(!await save(current=>current.map(note=>note.id===id?{...note,done}:note),done?'Задача выполнена.':'Задача снова открыта.')){
+    if(!await save(current=>current.map(note=>note.id===id?{...note,done,doneBy:done?self:'',doneAt:done?Date.now():0,doneSeen:false}:note),done?'Задача выполнена.':'Задача снова открыта.')){
       checkbox.checked=!done;checkbox.disabled=false;
     }
   };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const content=text.value.trim(),date=day.value,id=editing,to=form.elements.to?.value||'';
+    const content=text.value.trim(),date=day.value,id=editing,to=form.elements.to?.value||'',due=form.elements.until.value>date?form.elements.until.value:'';
     if(!content||!date)return;
     add.disabled=true;
-    const ok=await save(current=>id?current.map(note=>note.id===id?{...note,text:content,day:date}:note):
-      [...current,{id:crypto.randomUUID(),text:content,day:date,done:false,by:self,...(to?{to,from:self}:{})}],id?'Задача обновлена.':to?`Задача отправлена: ${to==='__all'?'всем':to}. В вашем ежедневнике её не будет.`:'Задача добавлена.');
+    const ok=await save(current=>id?current.map(note=>note.id===id?{...note,text:content,day:date,until:due}:note):
+      [...current,{id:crypto.randomUUID(),text:content,day:date,until:due,done:false,by:self,...(to?{to,from:self}:{})}],id?'Задача обновлена.':to?`Задача отправлена: ${to==='__all'?'всем':to}. В вашем ежедневнике её не будет.`:'Задача добавлена.');
     add.disabled=false;
     if(ok&&editing===id&&text.value.trim()===content)reset();
     // Отправить задачу получателю сообщением (Telegram, WhatsApp, СМС) — пока нет общего сервера.
