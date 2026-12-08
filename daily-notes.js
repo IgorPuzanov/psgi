@@ -23,29 +23,30 @@ async function bindDailyNotes(panel){
   panel.innerHTML=`<form id="dailyNoteForm">
       <div class="daily-heading"><h2>Ежедневник</h2>
         <input type="date" name="day" aria-label="Дата ежедневника" value="${today}" required></div>
-      <label class="field daily-task-field"><span class="lbl">Что сделать</span><textarea name="text" rows="2" maxlength="1000" required placeholder="Запиши задачу"></textarea></label>
-      <div class="daily-actions"><button class="btn accent small" type="submit">Добавить</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button></div>
+      <div class="daily-add"><textarea name="text" rows="1" maxlength="1000" required placeholder="Новая задача" aria-label="Что сделать"></textarea><button class="btn accent small" type="submit" aria-label="Добавить задачу">+</button><button class="btn ghost small" type="button" id="dailyCancel" hidden>Отмена</button></div>
     </form>
     <p class="meta" id="dailyStatus" role="status"></p><div id="dailyList"></div>`;
   const form=panel.querySelector('form'),list=panel.querySelector('#dailyList'),status=panel.querySelector('#dailyStatus');
   const add=form.querySelector('[type=submit]'),cancel=panel.querySelector('#dailyCancel');
   const day=form.elements.day,text=form.elements.text;
   let notes=[],editing=null,deleted=null;
-  const rows=entries=>`<ul class="daily-list">${entries.map(note=>`<li><label>
+  const rows=entries=>`<ul class="daily-list">${entries.map(note=>`<li class="daily-row" data-daily-row="${esc(note.id)}"><div class="daily-swipe-actions" aria-hidden="true">
+      <button type="button" class="daily-act" data-daily-tomorrow="${esc(note.id)}">Завтра</button>
+      <button type="button" class="daily-act" data-daily-move="${esc(note.id)}">Другой день</button>
+      <button type="button" class="daily-act" data-daily-edit="${esc(note.id)}">Изменить</button>
+      <button type="button" class="daily-act danger" data-daily-delete="${esc(note.id)}">Удалить</button></div><div class="daily-front"><label>
     <input type="checkbox" data-daily-check="${esc(note.id)}" ${note.done?'checked':''}>
     <span>${esc(note.text)}${note.day!==day.value?`<small>${fmtDate(note.day)}</small>`:''}${note.moved?.length?`<small>перенесена с ${fmtDate(note.moved[note.moved.length-1].from)}</small>`:''}</span></label>
     <div class="daily-row-actions">
-      <button class="daily-icon daily-move" data-daily-move="${esc(note.id)}" type="button" aria-label="Перенести на другую дату" title="Перенести на другую дату">⇥</button>
-      <button class="daily-icon" data-daily-edit="${esc(note.id)}" type="button" aria-label="Изменить задачу" title="Изменить задачу">${icon('edit')}</button>
-      <button class="daily-icon daily-trash" data-daily-delete="${esc(note.id)}" type="button" aria-label="Удалить задачу" title="Удалить задачу">${icon('trash')}</button>
-    </div></li>`).join('')}</ul>`;
+      <button class="daily-icon" data-daily-open="${esc(note.id)}" type="button" aria-label="Действия: перенести, изменить, удалить" title="Перенести, изменить, удалить">⋯</button>
+    </div></div></li>`).join('')}</ul>`;
   const draw=()=>{
     const chosen=notes.filter(note=>note.day===day.value);
     const overdue=notes.filter(note=>note.day<today&&note.day!==day.value&&!note.done);
-    list.innerHTML=(chosen.length?rows(chosen):'<p class="meta">На выбранную дату задач нет.</p>')+
+    list.innerHTML=(chosen.length?rows(chosen)+'<p class="daily-tip">Смахните задачу влево, чтобы перенести на завтра или другой день.</p>':'<p class="meta">На выбранную дату задач нет.</p>')+
       (overdue.length?`<details class="daily-overdue" ${day.value===today?'open':''}><summary>Просрочено · ${overdue.length}</summary>${rows(overdue)}</details>`:'');
   };
-  const reset=()=>{editing=null;text.value='';add.textContent='Добавить';cancel.hidden=true;};
+  const reset=()=>{editing=null;text.value='';add.textContent='+';cancel.hidden=true;};
   const save=async(change,message)=>{
     try{notes=await updateDailyNotes(change);if(panel.isConnected){draw();status.textContent=message;}return true;}
     catch(error){status.textContent=error.message;return false;}
@@ -58,7 +59,14 @@ async function bindDailyNotes(panel){
   panel.onclick=async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {dailyEdit,dailyDelete,dailyUndo,dailyMove}=button.dataset;
+    const {dailyEdit,dailyDelete,dailyUndo,dailyMove,dailyTomorrow,dailyOpen}=button.dataset;
+    if(dailyOpen){const row=button.closest('.daily-row');if(row.classList.contains('open'))closeRows();else openRow(row);return;}
+    if(dailyTomorrow){
+      const note=notes.find(entry=>entry.id===dailyTomorrow);if(!note)return;
+      const next=new Date(note.day+'T12:00:00');next.setDate(next.getDate()+1);const to=next.toISOString().slice(0,10);
+      await save(current=>current.map(n=>n.id===note.id?{...n,day:to,moved:[...(n.moved||[]),{from:n.day,to,at:Date.now()}]}:n),`Задача перенесена на ${fmtDate(to)}.`);
+      return;
+    }
     // Перенос задачи: выбираем новую дату, текст и отметка сохраняются, в истории — откуда перенесена.
     if(dailyMove){
       const note=notes.find(entry=>entry.id===dailyMove);if(!note)return;
@@ -100,6 +108,15 @@ async function bindDailyNotes(panel){
       if(ok)deleted=null;else button.disabled=false;
     }
   };
+  // Смахивание задачи влево открывает действия: Завтра, Другой день, Изменить, Удалить.
+  const closeRows=()=>list.querySelectorAll('.daily-row.open').forEach(r=>r.classList.remove('open'));
+  const openRow=row=>{closeRows();const a=row.querySelector('.daily-swipe-actions');row.classList.add('open');row.style.setProperty('--daily-reveal',a.offsetWidth+'px');};
+  let swipe=null;
+  list.addEventListener('pointerdown',e=>{const row=e.target.closest('.daily-row');if(!row||e.target.closest('.daily-swipe-actions,input,button'))return;swipe={row,x:e.clientX,y:e.clientY};});
+  list.addEventListener('pointermove',e=>{if(!swipe)return;const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;if(Math.abs(dy)>30&&Math.abs(dy)>Math.abs(dx)){swipe=null;return;}
+    if(dx<-50){openRow(swipe.row);swipe.done=true;swipe=null;}else if(dx>50){swipe.row.classList.remove('open');swipe.done=true;swipe=null;}});
+  list.addEventListener('pointerup',()=>{swipe=null;});list.addEventListener('pointercancel',()=>{swipe=null;});
+  list.addEventListener('click',e=>{if(e.target.closest('.daily-row.open .daily-front')&&!e.target.closest('button')){e.preventDefault();closeRows();}},true);
   list.onchange=async event=>{
     const movedId=event.target.dataset.dailyMovedate;
     if(movedId){

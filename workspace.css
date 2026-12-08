@@ -139,3 +139,42 @@ body:has(.field-mission) main { padding-top: 12px; padding-bottom: calc(80px + e
   .schedule-sheet tbody th[scope=row] { position: sticky; left: 0; z-index: 1; }
   .schedule-sheet thead tr:first-child > th:first-child { position: sticky; left: 0; z-index: 3; }
 }
+
+/* 25.26: компактная погода — одной строкой (иконка, температура, место, давление, влажность). */
+.home-hello { gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+.home-hello h2 { font-size: 1.25rem; margin: 0; line-height: 1.25; }
+.home-hello .hh-day { margin: 0; font-size: .8rem; }
+#homeW { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+#homeW .hw { width: auto !important; flex: 1 1 auto; padding: 6px 10px; border-radius: 10px; gap: 8px; min-height: 40px; }
+#homeW .hw .ic { width: 20px; height: 20px; }
+#homeW .hw > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+#homeW .hw b { display: inline; font-size: 1.05rem; }
+#homeW .hw small { display: inline; font-size: .75rem; max-width: none; white-space: nowrap; }
+#homeW .weather-time { margin: 0; font-size: .7rem; }
+#homeW .weather-actions { margin: 0; }
+#homeW .weather-actions button { min-height: 30px; padding: 2px 8px; font-size: .75rem; }
+#homeW .weather-status:empty { display: none; }
+
+/* 25.26: компактный ежедневник. */
+.daily-notes { padding-top: 10px; padding-bottom: 10px; }
+.daily-notes h2 { font-size: 1.05rem; }
+.daily-heading { margin-bottom: 6px; }
+.daily-heading input { min-height: 32px; min-width: 120px; }
+.daily-add { display: flex; gap: 6px; align-items: stretch; }
+.daily-add textarea { flex: 1; min-height: 40px; height: 40px; resize: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.daily-add .btn { min-width: 44px; min-height: 40px; padding: 0 12px; font-size: 1.3rem; line-height: 1; }
+.daily-add #dailyCancel { font-size: .85rem; }
+.daily-list { margin: 6px 0 0; padding: 0; list-style: none; }
+.daily-row { position: relative; overflow: hidden; border-radius: 8px; margin: 4px 0; touch-action: pan-y; }
+.daily-front { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; background: var(--card); padding: 4px 0; transition: transform .2s ease; }
+.daily-front label { flex: 1; min-width: 0; }
+.daily-swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; align-items: stretch; gap: 4px; padding-left: 4px; }
+.daily-act { border: 0; border-radius: 8px; background: var(--brand); color: #fff; font: inherit; font-size: .78rem; padding: 0 8px; min-width: 56px; cursor: pointer; }
+.daily-act.danger { background: #c62828; }
+.daily-swipe-actions input[type=date] { min-height: 36px; align-self: center; }
+.daily-row.open .daily-front { transform: translateX(calc(-1 * var(--daily-reveal, 300px))); }
+.daily-row:not(.open) .daily-swipe-actions { visibility: hidden; }
+.daily-tip { margin: 4px 0 0; font-size: .72rem; color: var(--muted); }
+.daily-add #dailyCancel[hidden]{display:none}
+.daily-swipe-actions{max-width:calc(100% - 44px)}
+.daily-act{flex:1 1 auto;min-width:0;padding:0 6px;white-space:nowrap;font-size:.74rem}
