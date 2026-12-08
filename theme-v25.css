@@ -274,3 +274,16 @@ main { scroll-padding-bottom: 100px; }
 .task-manage{display:flex;gap:8px;justify-content:flex-end}
 .task-manage .btn{flex:0 0 auto}
 .task-acts>.btn{white-space:normal;line-height:1.15;font-size:13px;padding:8px 6px;min-height:38px}
+/* 25.35: надпись в кнопках карточки по центру; «Как проехать»; экран «Карта». */
+.task-acts>.btn{display:flex;align-items:center;justify-content:center;text-align:center;margin:0}
+.route-btn{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:600;color:var(--brand);text-decoration:none;background:var(--card)}
+.route-btn .ic{width:16px;height:16px}
+.el-main-acts{display:grid;grid-template-columns:1fr auto;gap:8px}
+.el-main-acts .btn{margin:0;display:flex;align-items:center;justify-content:center;gap:6px}
+.el-main-acts .ic{width:18px;height:18px}
+.route-from{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.route-from .ic{width:18px;height:18px;color:var(--brand)}
+.route-list{display:grid;gap:6px}
+.route-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
+.route-item small{display:block;color:var(--muted);font-size:12px}
+.route-go{color:var(--brand);font-weight:600;white-space:nowrap;font-size:13px}

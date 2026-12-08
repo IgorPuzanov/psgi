@@ -675,7 +675,7 @@ function viewRoles() {
       ${link('/' + role + '/docs/info', 'info', 'Информация для ознакомления')}
       ${link('/h/local-schedules','meter','Графики')}
       ${link('/'+role,'permit','Журнал заявок')}
-      ${link('/h/map-location','pin','Карты и геолокация')}
+      ${link('/h/route','pin','Карта','Маршрут до объекта')}
     </nav>
     <div id="homeWorkspace"></div>
     ${bdayBannerHTML()}
@@ -823,7 +823,7 @@ async function viewElList() {
     <h2 class="el-tasks-title">Мои заявки</h2>
     ${secHTML}
     ${notifyBtnHTML()}
-    <a class="btn accent" href="#/e/new">+ Новая заявка</a><div class="gap"></div>
+    <div class="el-main-acts"><a class="btn accent" href="#/e/new">+ Новая заявка</a><a class="btn ghost" href="#/e/route">${icon('pin')} Карта</a></div><div class="gap"></div>
     ${pending ? `<div class="banner warn">Не отправлено: <b>${pending}</b>. Уйдёт само, когда появится интернет.</div>` : ''}
     ${filterHTML(filterE, all)}
     ${tasks.length ? tasks.map(t => {
@@ -833,6 +833,7 @@ async function viewElList() {
         <div class="top-line"><span>${esc(t.number)} · ${fmtDate(t.date)}</span><span class="badge ${sc}">${sl}</span></div>
         <div class="obj">${esc(t.object)}</div>
         <p class="meta">${t.address ? esc(t.address) + '<br>' : ''}${permitHTML(t)}</p>${testsHTML(t)}</a>
+        <a class="route-btn" href="${esc(taskRouteUrl(t))}" target="_blank" rel="noopener">${icon('pin')} Как проехать</a>
         ${open ? `<div class="task-acts"><button type="button" class="btn ghost small" data-nd="${t.id}">Не выполнялась</button>
           <a class="btn accent small" href="#/e/task/${t.id}">${t.status === 'new' ? 'Приступить к работе' : 'Продолжить'}</a></div>` : ''}</div>`;
     }).join('') : `<div class="card meta">${filterE === 'work' ? 'Новых заявок нет.' : 'Здесь заявок нет.'}</div>`}`;
@@ -2313,6 +2314,7 @@ function routeCore() {
     if (p[1] === 'quiz') return viewQuiz(p[0]);
     if (p[1] === 'rating') return viewRating(p[0]);
     if (p[1] === 'people') return viewPeople(p[0]);
+    if (p[1] === 'route') return viewRoute(p[0]);
     if (p[1] === 'phones') return viewPhones(p[0]);
     if (p[1] === 'phone') return viewPhone(p[0], p[2]);
     if (p[1] === 'phoneimport') return viewPhoneImport(p[0]);
@@ -2341,7 +2343,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.34';
+const PSGI_SW_VERSION = '25.35';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
