@@ -399,7 +399,8 @@ async function populateHomeWorkspace(hello) {
     card.innerHTML=`<div class="section-label"><h3>Выданные задания</h3><a href="#/b">Все заявки</a></div>
       <p class="boss-task-counts">${counts.map(([k,n])=>`<span class="chip">${names[k]}: <b>${n}</b></span>`).join(' ')}</p>
       ${list.map(t=>`<a class="reminder-link" href="#/b/task/${t.id}"><b>${esc(t.number||'')} · ${esc(t.object||'')}</b><small>${names[stage(t)]}${t.date?' · '+fmtDate(t.date):''}</small></a>`).join('')}`;
-    panel.prepend(card);
+    // Сразу под ежедневником.
+    const notes=document.getElementById('dailyNotes');if(notes?.isConnected)notes.after(card);else panel.prepend(card);
   }).catch(()=>{});
   if(user){
     const key='workspaceGreeting:'+user.id;
