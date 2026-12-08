@@ -410,7 +410,7 @@ function tableHTML(f, v, ro) {
 }
 
 function fieldHTML(f, v, ro) {
-  if (f.type === 'location') return `<div class="location-field"><p class="meta">${positionHTML(v.latitude,v.longitude,v.locationAccuracy) || 'Координаты ещё не сохранены'}</p>${ro ? '' : '<button type="button" class="btn ghost" data-geolocate>Где я нахожусь</button>'}</div>`;
+  if (f.type === 'location') return `<div class="location-field"><p class="meta">${positionHTML(v.latitude,v.longitude,v.locationAccuracy) || 'Координаты ещё не сохранены'}</p>${ro || !location.hash.startsWith('#/e') ? '' : '<button type="button" class="btn ghost" data-geolocate>Где я нахожусь</button>'}</div>`;
   if (f.type === 'row') {
     const resistance = /МОм/.test(f.label);
     return `<div class="row-wrap"><span class="lbl">${esc(resistance ? f.label.replace(/,\s*МОм$/, '') : f.label)}</span>
@@ -2318,7 +2318,7 @@ function routeCore() {
   viewRoles();
 }
 
-const PSGI_SW_VERSION = '25.29';
+const PSGI_SW_VERSION = '25.30';
 // Номер версии мелким шрифтом внизу каждого экрана (theme-v25.css, #app::after).
 document.getElementById('app')?.setAttribute('data-version', PSGI_SW_VERSION);
 
